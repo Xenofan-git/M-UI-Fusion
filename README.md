@@ -17,6 +17,8 @@
 
 **Inbound VPN node URL subscriptions:** Inside **Mihomo Settings → Balancers**, the **Add balancer from subscription** wizard imports provider nodes into Outbounds, supports Base64/share-links and Mihomo YAML, manual sync, optional group linking and scheduled updates. [Documentation (Russian)](docs/OUTBOUND-SUBSCRIPTIONS.ru.md).
 
+**Stable release v1.0.0:** adaptive Smart Health Monitor, Mihomo Watchdog, persistent health diagnostics, subscription recovery and refined routing/balancer management. See the [complete bilingual release notes](docs/releases/v1.0.0.md).
+
 ## Quick SSH installation (Linux)
 
 Connect to your Linux server from an authorized SSH client (replace `USER` and `SERVER_IP` with your own values):

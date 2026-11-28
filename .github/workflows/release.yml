@@ -46,23 +46,56 @@ jobs:
       - name: Download Go modules
         run: go mod download
 
-      - name: Validate web JavaScript
-        run: node --check web/mihomo-settings.js && node --check web/mihomo-rule-lists.js
-
+      - name: Check web JavaScript syntax
+        run: node --check web/mihomo-settings.js && node --check web/mihomo-rule-lists.js && node --check web/mihomo-balancer-servers.js && node --check web/i18n.js && node --check web/i18n-locales.js
       - name: Test balancer display labels
         run: node tests/balancer-labels.cjs
       - name: Test editable manual balancer defaults and source separation
         run: node tests/manual-balancer-defaults.cjs
+      - name: Ensure upgrades preserve subscriptions balancers and filters
+        run: node tests/installer-preserves-settings.cjs
+      - name: Verify subscribed balancer opens without waiting for a second HTTP fetch
+        run: node tests/balancer-open-no-wait.cjs
+      - name: Validate live USA filter input and in-place preview
+        run: node tests/balancer-live-filter-input.cjs
+      - name: Guard balancer flag SVG, copying, stable poll updates and Apply popup
+        run: node tests/balancer-svg-flags-and-apply.cjs
       - name: Test friendly balancer dependency warning
         run: node tests/balancer-use-warning.cjs
       - name: Test Russian translation quality and CPU plurals
         run: node tests/russian-localization-quality.cjs
       - name: Test button hover colors and contrast across layout themes
         run: node tests/button-hover-colors.cjs
+      - name: Guard calm Login and Save press feedback and reduced-motion support
+        run: node tests/action-button-feedback.cjs
+      - name: Check Mihomo tab and subscription filter button typography
+        run: node tests/mihomo-tabs-size.cjs
+      - name: Verify visible disabled routing switches and functional tabs
+        run: node tests/mihomo-off-switch.cjs
+      - name: Verify Russian is the first-render language, ignoring stale browser locales
+        run: node tests/russian-first-paint.cjs
+      - name: Verify immutable MATCH padlock and inbound security mode explanation
+        run: node tests/inbound-security-layout.cjs
+      - name: Verify Add Flag picker renders SVG and saves actual flag conditions
+        run: node tests/outsub-flag-insertion.cjs
+      - name: Verify filtered-out subscription nodes can be hidden visually without changing routes
+        run: node tests/outbounds-hide-filtered.cjs
+      - name: Verify subscription catalog and shared-source balancer picker
+        run: node tests/source-catalog-group-picker.cjs
+      - name: Verify standalone subscription inventory and orphaned subscription groups
+        run: node tests/source-standalone-and-orphan.cjs
       - name: Test Mihomo editor Apply button and modal hover contrast
         run: node tests/mihomo-modal-primary.cjs
+      - name: Test centered Mihomo Save and Restart operation dialogs
+        run: node tests/mihomo-operations-dialog.cjs
       - name: Test routing rule info icons and No-Resolve explanations
         run: node tests/routing-rule-tooltips.cjs
+      - name: Guard saved outbound delay button and readable Save hover
+        run: node tests/mihomo-delay-action.cjs
+      - name: Guard current outbound SVG against global refresh redraws
+        run: node tests/current-outbound-no-repaint.cjs
+      - name: Verify isolated routing and manual outbound edits with refreshed subscriptions
+        run: node tests/mihomo-rules-only-save.cjs
       - name: Test Russian descriptions of all routing rule types
         run: node tests/routing-type-labels.cjs
       - name: Verify exact Mihomo toolbar buttons and legacy-browser hover fallback
@@ -246,12 +279,20 @@ jobs:
             dist/SHA256SUMS
           )
 
-          # Keep the v1.0.0 historical notes; later tags get dedicated notes.
+          # Every release uses its dedicated notes, with a legacy fallback.
           release_notes="docs/releases/${GITHUB_REF_NAME}.md"
           if [[ ! -f "$release_notes" ]]; then
             release_notes="docs/RELEASE-NOTES.md"
           fi
 
+          # Replace the historical v1.0.0 release only after local assets
+          # have been built and verified. Do not delete a newer release on rerun.
+          if [[ "$GITHUB_REF_NAME" == v1.0.0 ]]; then
+            old_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v1.0.0" --jq .id 2>/dev/null || true)"
+            if [[ "$old_id" == 452816052 ]]; then
+              gh release delete v1.0.0 --yes
+            fi
+          fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release already exists; replacing its release assets."
 
@@ -259,6 +300,7 @@ jobs:
               "$GITHUB_REF_NAME" \
               "${release_files[@]}" \
               --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$release_notes" --title "M-UI Fusion $(echo "$GITHUB_REF_NAME" | sed s/^v//)" --draft=false --prerelease=false --latest
           else
             release_options=(
               --verify-tag
@@ -273,28 +315,54 @@ jobs:
               "${release_options[@]}"
           fi
 
-      - name: Retire pre-1.0 GitHub Releases and tags
+      - name: Verify first stable release and retire superseded releases
         if: github.ref_name == 'v1.0.0'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release view v1.0.0 >/dev/null
-          echo 'First official release verified: v1.0.0'
-          # An empty legacy list is the desired state. Do not fail under pipefail.
-          gh release list --limit 100 --json tagName --jq '.[].tagName' |
-            { grep -E '^v0[.]3[.]3-(fusion|sniffer)[.][0-9]+$' || true; } |
-            while IFS= read -r tag; do
-              echo "Deleting obsolete GitHub Release and tag: $tag"
+          gh release view v1.0.0 --json isDraft,isPrerelease,assets > /tmp/fusion-release.json
+          python3 - <<'PYVERIFY'
+          import json
+          r=json.load(open('/tmp/fusion-release.json'))
+          assert not r['isDraft'] and not r['isPrerelease']
+          expected={'m-ui-linux-'+x+'.tar.gz' for x in ('386','amd64','arm64','armv5','armv6','armv7','s390x')}
+          expected.update({'m-ui-windows-amd64.zip','SHA256SUMS'})
+          assets={a['name'] for a in r['assets'] if a['size']>0}
+          assert expected <= assets, (expected-assets)
+          PYVERIFY
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin 'refs/tags/v1.0.0^{}' | cut -f1)"
+          mkdir -p /tmp/published-release
+          gh release download v1.0.0 --pattern SHA256SUMS --dir /tmp/published-release
+          cmp dist/SHA256SUMS /tmp/published-release/SHA256SUMS
+          # Match the old annotated tag IDs so a later release or rerun
+          # cannot retire a new version which happens to reuse its name.
+          while read -r tag old_sha; do
+            actual="$(git ls-remote origin "refs/tags/$tag" | cut -f1)"
+            if [[ "$actual" != "$old_sha" ]]; then
+              echo "Skipping $tag: old tag absent or superseded."
+              continue
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
               gh release delete "$tag" --cleanup-tag --yes
-            done
-          remaining="$(gh release list --limit 100 --json tagName --jq '.[].tagName')"
-          if [[ "$remaining" != "v1.0.0" ]]; then
-            echo "Unexpected release inventory after cleanup: $remaining"
-            exit 1
-          fi
-          echo "GitHub Releases cleanup verified: only v1.0.0 remains"
+            else
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/$tag"
+            fi
+          done <<'OLD_TAGS'
+          v1.0.1 bf424a6a3b3b00b0fd80bf0f52764cf7761e986c
+          v1.0.2 246cb077a35d3c8964786f612c7d2a54fd69e471
+          v1.0.3 6026217b2dbc76d3654325c44ec0be0c7aecc809
+          v1.0.4 dd8a73067ba8f2c087e6ae1d7a683eb6157ca776
+          v1.0.5 aa13808179d25ccfbcf7dfc72e4d3290cf756a4f
+          v1.0.6 97e954df343aa09f9c5a674ec8c137c5d30cee2a
+          v1.0.7 4cf5b245d8ad01360b0fd5da86ea0a0e8891da0f
+          v1.0.8 bb3edbc08d25437a398f3d8c1abb2dc33cf2593f
+          v1.0.9 01e713c057653ba9120da39fe60d44c75f6d0ee5
+          v1.1.0 7eca95c04cfe6ddbdf41fffed3cf61be7fd7c851
+          OLD_TAGS
+          test "$(gh release list --limit 100 --json tagName --jq '.[].tagName')" = v1.0.0
+          echo 'Only stable v1.0.0 remains.'
 
   docker:
     name: Publish Docker image
