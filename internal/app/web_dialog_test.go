@@ -39,7 +39,37 @@ func TestWebUsesPanelDialogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(index), `<script src="static/dialog.js?v=3"></script>`) {
+	if !strings.Contains(string(index), `<script src="static/dialog.js?v=4"></script>`) {
 		t.Fatal("index.html does not load dialog.js")
+	}
+}
+
+func TestPanelUpdateCurrentUsesCenteredAlert(t *testing.T) {
+	index, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialog, err := os.ReadFile("web/dialog.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"if(info.comparable&&!info.newer){await muiAlert(",
+		".modal-panel.narrow.mui-dialog-alert",
+		"success:true",
+	} {
+		if !strings.Contains(string(index), want) {
+			t.Errorf("missing current-version alert behavior: %s", want)
+		}
+	}
+	for _, want := range []string{
+		"window.muiAlert =",
+		"singleButton: true",
+		"if (singleButton) footer.append(ok)",
+		"singleButton ? null : cancel",
+	} {
+		if !strings.Contains(string(dialog), want) {
+			t.Errorf("missing alert accessibility/behavior: %s", want)
+		}
 	}
 }

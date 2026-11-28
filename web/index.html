@@ -719,6 +719,13 @@
     .mui-dialog-panel { width: min(440px, 100%); }
     .mui-dialog-message { margin: 0; color: var(--text); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
     .mui-dialog-input { display: block; width: 100%; margin-top: 14px; }
+    .modal-panel.narrow.mui-dialog-alert { width: min(420px, 100%); }
+    .mui-dialog-alert .modal-titlebar { justify-content: center; text-align: center; }
+    .mui-dialog-alert .mui-dialog-content { display: grid; justify-items: center; gap: 14px; padding: 26px 24px 24px; text-align: center; }
+    .mui-dialog-alert .mui-dialog-message { max-width: 100%; line-height: 1.75; }
+    .mui-dialog-alert .mui-dialog-status-icon { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--teal); border-radius: 50%; color: var(--teal); font-size: 28px; font-weight: 600; }
+    .mui-dialog-alert .modal-footer { justify-content: center; }
+    .mui-dialog-alert .modal-footer button { min-width: 112px; }
     .overview-action:hover { color: var(--teal); background: var(--surface-2); }
     .overview-action .sf-symbol, .overview-action svg { width: 16px; height: 16px; font-size: 16px; }
     .status-inline { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px; }
@@ -1737,7 +1744,7 @@
         const versionText=muiT('panelUpdate.versions',{current:info.current,latest:info.latest});
         if(info.job==='running'){toast(muiT('panelUpdate.started'));return;}
         if(info.job==='failed')toast(muiT('panelUpdate.failed'),true);
-        if(info.comparable&&!info.newer){toast(versionText+' · '+muiT('panelUpdate.current'));return;}
+        if(info.comparable&&!info.newer){await muiAlert(muiT('panelUpdate.current')+'\n\n'+versionText,{title:muiT('topbar.panelUpdate'),success:true});return;}
         if(!info.canInstall){
           if(await muiConfirm(versionText+'\n'+muiT('panelUpdate.manual'),{title:muiT('topbar.panelUpdate'),confirmText:muiT('panelUpdate.release')})){
             window.open('https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/'+encodeURIComponent(info.latest),'_blank','noopener,noreferrer');
@@ -1958,6 +1965,6 @@
   <script src="static/sub-templates.js"></script>
   <script src="static/country-flags.js"></script>
   <script src="static/outbound-subscriptions.js?v=122"></script>
-  <script src="static/dialog.js?v=3"></script><script src="static/client-schedule.js"></script><script src="static/xray-import.js"></script>
+  <script src="static/dialog.js?v=4"></script><script src="static/client-schedule.js"></script><script src="static/xray-import.js"></script>
 </body>
 </html>

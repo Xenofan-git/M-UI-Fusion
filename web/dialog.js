@@ -21,12 +21,12 @@
     return element;
   };
 
-  const show = ({title, message, input, confirmText, cancelText, danger}) => new Promise(resolve => {
+  const show = ({title, message, input, confirmText, cancelText, danger, singleButton = false, success = false}) => new Promise(resolve => {
     const job = () => {
       const backdrop = document.createElement('div');
       backdrop.className = 'modal-backdrop mui-dialog open';
       const panel = document.createElement('section');
-      panel.className = 'modal-panel narrow mui-dialog-panel';
+      panel.className = 'modal-panel narrow mui-dialog-panel' + (singleButton ? ' mui-dialog-alert' : '');
       panel.setAttribute('role', input ? 'dialog' : 'alertdialog');
       panel.setAttribute('aria-modal', 'true');
 
@@ -41,6 +41,15 @@
       const text = document.createElement('p');
       text.className = 'mui-dialog-message';
       text.textContent = message;
+      if (success) {
+        const icon = document.createElement('span');
+        icon.className = 'mui-dialog-status-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = '✓';
+        content.appendChild(icon);
+      }
+      text.id = header.id + '-message';
+      panel.setAttribute('aria-describedby', text.id);
       content.appendChild(text);
       let field = null;
       if (input) {
@@ -57,7 +66,7 @@
       const cancel = button('outline-btn', cancelText || muiT('common.cancel'));
       cancel.id = 'mui-dialog-cancel';
       const ok = button(danger ? 'danger-btn' : 'primary-btn', confirmText || muiT('common.confirm'));
-      footer.append(cancel, ok);
+      if (singleButton) footer.append(ok); else footer.append(cancel, ok);
       panel.append(header, content, footer);
       backdrop.appendChild(panel);
 
@@ -78,7 +87,7 @@
         else if (event.key === 'Enter' && !event.isComposing && (event.target === field || event.target === ok)) { event.preventDefault(); event.stopPropagation(); accept(); }
         else if (event.key === 'Tab') {
           // Keep the focus inside the dialog.
-          const stops = [field, cancel, ok].filter(Boolean);
+          const stops = [field, singleButton ? null : cancel, ok].filter(Boolean);
           const index = stops.indexOf(document.activeElement);
           event.preventDefault();
           stops[(index + (event.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
@@ -92,7 +101,7 @@
       active = backdrop;
       requestAnimationFrame(() => {
         if (field) { field.focus(); field.select(); }
-        else (danger ? cancel : ok).focus();
+        else (danger && !singleButton ? cancel : ok).focus();
       });
     };
     // One dialog at a time: a second request waits for the first answer.
@@ -105,6 +114,14 @@
     confirmText: options.confirmText,
     cancelText: options.cancelText,
     danger: !!options.danger,
+  });
+
+  window.muiAlert = (message, options = {}) => show({
+    title: options.title || muiT('dialog.confirmTitle'),
+    message,
+    confirmText: options.confirmText || muiT('common.close'),
+    singleButton: true,
+    success: !!options.success,
   });
 
   window.muiPrompt = (message, value = '', options = {}) => show({
