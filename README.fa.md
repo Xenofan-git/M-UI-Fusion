@@ -119,14 +119,41 @@ m-ui ssl
 
 </div>
 
+پس از اتصال به سرور از طریق SSH، منوی مدیریت را با دسترسی مدیر باز کنید:
+
+```bash
+sudo m-ui
+```
+
+شمارهٔ گزینهٔ موردنظر را وارد کنید و Enter را بزنید:
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang fa
+1. شروع
+2. توقف
+3. راه‌اندازی مجدد
+4. وضعیت
+5. لاگ‌ها
+6. تنظیمات
+7. پیکربندی پنل
+8. بازنشانی اطلاعات ورود
+9. بازنشانی مسیر پنل
+10. فعال‌سازی اجرای خودکار
+11. غیرفعال‌سازی اجرای خودکار
+12. به‌روزرسانی
+13. حذف
+14. گواهی‌های TLS
+15. پاک کردن لاگ‌ها
+0. خروج
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang fa
 ```
 
 <div dir="rtl">

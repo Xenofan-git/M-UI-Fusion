@@ -180,14 +180,41 @@ The menu can issue domain and IP certificates, use the Cloudflare DNS API for do
 
 ## Management commands
 
+After connecting to the server via SSH, open the management menu with administrator privileges:
+
+```bash
+sudo m-ui
+```
+
+Select one of the following numbers and press Enter:
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang zh-cn
+1. Start
+2. Stop
+3. Restart
+4. Status
+5. Logs
+6. Settings
+7. Configure panel
+8. Reset credentials
+9. Reset panel path
+10. Enable autostart
+11. Disable autostart
+12. Update
+13. Uninstall
+14. TLS certificates
+15. Clear logs
+0. Exit
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang zh-cn
 ```
 
 The menu speaks the same 11 languages as the panel and remembers your choice. The installer stays in English.

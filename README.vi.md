@@ -115,14 +115,41 @@ Menu có thể cấp chứng chỉ cho tên miền và IP, dùng API DNS của C
 
 ## Lệnh quản lý
 
+Sau khi kết nối với máy chủ qua SSH, mở menu quản lý bằng quyền quản trị:
+
+```bash
+sudo m-ui
+```
+
+Nhập số của mục mong muốn và nhấn Enter:
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang vi
+1. Khởi động
+2. Dừng
+3. Khởi động lại
+4. Trạng thái
+5. Nhật ký
+6. Cài đặt
+7. Cấu hình bảng điều khiển
+8. Đặt lại thông tin đăng nhập
+9. Đặt lại đường dẫn bảng điều khiển
+10. Bật tự khởi động
+11. Tắt tự khởi động
+12. Cập nhật
+13. Gỡ cài đặt
+14. Chứng chỉ TLS
+15. Xóa nhật ký
+0. Thoát
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang vi
 ```
 
 Menu hỗ trợ 11 ngôn ngữ giống bảng điều khiển và ghi nhớ lựa chọn của bạn. Trình cài đặt vẫn dùng tiếng Anh.

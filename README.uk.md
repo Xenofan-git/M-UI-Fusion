@@ -115,14 +115,41 @@ m-ui ssl
 
 ## Команди керування
 
+Після підключення до сервера через SSH відкрийте меню керування з правами адміністратора:
+
+```bash
+sudo m-ui
+```
+
+Введіть номер потрібного пункту й натисніть Enter:
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang uk
+1. Запустити
+2. Зупинити
+3. Перезапустити
+4. Стан
+5. Журнали
+6. Налаштування
+7. Змінити налаштування панелі
+8. Скинути облікові дані
+9. Скинути шлях панелі
+10. Увімкнути автозапуск
+11. Вимкнути автозапуск
+12. Оновити
+13. Видалити
+14. TLS-сертифікати
+15. Очистити журнали
+0. Вихід
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang uk
 ```
 
 Меню підтримує ті самі 11 мов, що й панель, і запам'ятовує вибір. Інсталятор залишається англійською.

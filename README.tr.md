@@ -115,14 +115,41 @@ Menü; alan adı ve IP sertifikaları almayı, 80 numaralı port kullanılamadı
 
 ## Yönetim komutları
 
+Sunucuya SSH üzerinden bağlandıktan sonra yönetim menüsünü yönetici yetkileriyle açın:
+
+```bash
+sudo m-ui
+```
+
+İstediğiniz seçeneğin numarasını girin ve Enter tuşuna basın:
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang tr
+1. Başlat
+2. Durdur
+3. Yeniden başlat
+4. Durum
+5. Günlükler
+6. Ayarlar
+7. Paneli yapılandır
+8. Giriş bilgilerini sıfırla
+9. Panel yolunu sıfırla
+10. Otomatik başlatmayı aç
+11. Otomatik başlatmayı kapat
+12. Güncelle
+13. Kaldır
+14. TLS sertifikaları
+15. Günlükleri temizle
+0. Çıkış
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang tr
 ```
 
 Menü, panelle aynı 11 dili destekler ve seçiminizi hatırlar. Yükleyici İngilizce kalır.

@@ -115,14 +115,41 @@ O menu permite emitir certificados para domínios e IPs, obter certificados de d
 
 ## Comandos de gerenciamento
 
+Após conectar-se ao servidor via SSH, abra o menu de gerenciamento com privilégios de administrador:
+
+```bash
+sudo m-ui
+```
+
+Digite o número da opção desejada e pressione Enter:
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang pt-br
+1. Iniciar
+2. Parar
+3. Reiniciar
+4. Status
+5. Logs
+6. Configurações
+7. Configurar o painel
+8. Redefinir credenciais
+9. Redefinir o caminho do painel
+10. Ativar inicialização automática
+11. Desativar inicialização automática
+12. Atualizar
+13. Desinstalar
+14. Certificados TLS
+15. Apagar logs
+0. Sair
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang pt-br
 ```
 
 O menu fala os mesmos 11 idiomas do painel e lembra a sua escolha. O instalador continua em inglês.

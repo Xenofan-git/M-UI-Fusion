@@ -115,14 +115,41 @@ m-ui ssl
 
 ## 管理コマンド
 
+SSH でサーバーに接続し、管理者権限で管理メニューを開きます。
+
+```bash
+sudo m-ui
+```
+
+次の番号を入力して Enter キーを押します。
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang ja
+1. 起動
+2. 停止
+3. 再起動
+4. ステータス
+5. ログ
+6. 設定を表示
+7. パネル設定を変更
+8. ログイン情報をリセット
+9. パネルのパスをリセット
+10. 自動起動を有効化
+11. 自動起動を無効化
+12. 更新
+13. アンインストール
+14. TLS 証明書
+15. ログを消去
+0. 終了
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang ja
 ```
 
 管理メニューはパネルと同じ 11 言語に対応し、選んだ言語を記憶します。インストーラーは英語のままです。

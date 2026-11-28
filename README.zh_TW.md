@@ -115,14 +115,41 @@ m-ui ssl
 
 ## 管理指令
 
+透過 SSH 連線至伺服器後，使用管理員權限開啟管理選單：
+
+```bash
+sudo m-ui
+```
+
+輸入下列選單編號並按 Enter 鍵：
+
 ```text
-m-ui                  interactive menu
-m-ui start | stop | restart | status | logs
-m-ui settings | configure | set-port
-m-ui reset-credentials | reset-path
-m-ui update | update-menu | ssl
-m-ui enable | disable | clear-logs | uninstall
-m-ui --lang <code>    menu language, e.g. m-ui --lang zh-tw
+1. 啟動
+2. 停止
+3. 重新啟動
+4. 檢視狀態
+5. 檢視日誌
+6. 檢視設定
+7. 修改面板設定
+8. 重設使用者名稱和密碼
+9. 重設面板路徑
+10. 開啟開機自動啟動
+11. 關閉開機自動啟動
+12. 更新
+13. 解除安裝
+14. TLS 憑證管理
+15. 清除日誌
+0. 離開
+```
+
+```text
+sudo m-ui             interactive menu
+sudo m-ui start | stop | restart | status | logs
+sudo m-ui settings | configure | set-port
+sudo m-ui reset-credentials | reset-path
+sudo m-ui update | update-menu | ssl
+sudo m-ui enable | disable | clear-logs | uninstall
+sudo m-ui --lang <code>    menu language, e.g. m-ui --lang zh-tw
 ```
 
 管理選單支援和面板相同的 11 種語言，並會記住你的選擇。安裝程式維持英文。
