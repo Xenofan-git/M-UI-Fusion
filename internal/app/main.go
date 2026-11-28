@@ -1040,6 +1040,7 @@ func (a *App) panelRoutes(serveSubscriptions bool) http.Handler {
 	mux.HandleFunc("/api/auth/logout", a.handleLogout)
 	mux.HandleFunc("/api/auth/credentials", a.auth(a.handleCredentials))
 	mux.HandleFunc("/api/panel/restart", a.auth(a.handlePanelRestart))
+	mux.HandleFunc("/api/panel/update", a.auth(a.handlePanelUpdate))
 	mux.HandleFunc("/api/state", a.auth(a.handleState))
 	mux.HandleFunc("/api/config", a.auth(a.handleConfig))
 	mux.HandleFunc("/client/authorize", a.handleClientAuthorize)
