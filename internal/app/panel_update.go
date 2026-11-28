@@ -136,8 +136,7 @@ func nativePanelUpdateSupported(ctx context.Context) bool {
 	if err != nil || exe != "/usr/local/m-ui/m-ui" {
 		return false
 	}
-	info, err := os.Stat("/usr/local/m-ui/m-ui.sh")
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 || info.Mode().Perm()&0022 != 0 {
+	if !trustedPanelUpdateFiles() {
 		return false
 	}
 	if _, err := exec.LookPath("systemd-run"); err != nil {
@@ -147,6 +146,46 @@ func nativePanelUpdateSupported(ctx context.Context) bool {
 	defer cancel()
 	pid, err := exec.CommandContext(ctx, "systemctl", "show", "m-ui.service", "-p", "MainPID", "--value").Output()
 	return err == nil && strings.TrimSpace(string(pid)) == strconv.Itoa(os.Getpid())
+}
+
+const panelUpdateUnit = "m-ui-panel-update.service"
+
+func panelUpdateJobState(output string) string {
+	fields := map[string]string{}
+	for _, line := range strings.Split(output, "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if ok {
+			fields[key] = value
+		}
+	}
+	if fields["LoadState"] == "not-found" {
+		return "idle"
+	}
+	switch fields["ActiveState"] {
+	case "activating", "deactivating", "reloading":
+		return "running"
+	case "active":
+		if fields["SubState"] == "exited" && fields["Result"] == "success" {
+			return "succeeded"
+		}
+		return "running"
+	case "failed":
+		return "failed"
+	case "inactive":
+		return "idle"
+	}
+	return "unknown"
+}
+
+func panelUpdateJob(ctx context.Context) string {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "systemctl", "show", panelUpdateUnit,
+		"-p", "LoadState", "-p", "ActiveState", "-p", "SubState", "-p", "Result").Output()
+	if err != nil && len(out) == 0 {
+		return "unknown"
+	}
+	return panelUpdateJobState(string(out))
 }
 
 func panelUpdateRequestAllowed(r *http.Request) bool {
@@ -187,11 +226,17 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadGateway, err.Error())
 		return
 	}
+	_, comparable := panelVersion(appVersion)
 	newer := newerPanelVersion(appVersion, release.TagName)
-	canInstall := newer && panelReleaseUsable(release, panelAssetName()) && nativePanelUpdateSupported(r.Context())
+	native := nativePanelUpdateSupported(r.Context())
+	job := "unavailable"
+	if native {
+		job = panelUpdateJob(r.Context())
+	}
+	canInstall := newer && panelReleaseUsable(release, panelAssetName()) && native && job != "running" && job != "unknown"
 	if r.Method == http.MethodGet {
 		writeJSON(w, http.StatusOK, apiResponse{OK: true, Data: map[string]any{
-			"current": appVersion, "latest": release.TagName, "newer": newer, "canInstall": canInstall,
+			"current": appVersion, "latest": release.TagName, "newer": newer, "comparable": comparable, "canInstall": canInstall, "job": job,
 		}})
 		return
 	}
@@ -204,8 +249,16 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 	// A single fixed transient unit prevents concurrent update jobs.
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	err = exec.CommandContext(ctx, "systemd-run", "--no-block", "--collect",
-		"--unit=m-ui-panel-update", "--property=Type=oneshot",
+	// Only discard the completed transient unit, never a running updater.
+	if job == "succeeded" || job == "failed" {
+		if err := exec.CommandContext(ctx, "systemctl", "stop", panelUpdateUnit).Run(); err != nil {
+			fail(http.StatusConflict, "Could not clear the previous update result")
+			return
+		}
+		_ = exec.CommandContext(ctx, "systemctl", "reset-failed", panelUpdateUnit).Run()
+	}
+	err = exec.CommandContext(ctx, "systemd-run", "--no-block",
+		"--unit=m-ui-panel-update", "--property=Type=oneshot", "--property=RemainAfterExit=yes",
 		"--property=TimeoutStartSec=10min", "--property=UMask=0077",
 		"/usr/local/m-ui/m-ui.sh", "update", "--version", release.TagName).Run()
 	if err != nil {

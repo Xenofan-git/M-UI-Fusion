@@ -100,6 +100,11 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Explicit stable releases use their own manager and service files.
+if [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    RAW_BASE="https://raw.githubusercontent.com/${REPO}/${VERSION}"
+fi
+
 if [[ -n "${MUI_INSTALL_DIR:-}" ]]; then
     INSTALL_DIR="${MUI_INSTALL_DIR%/}"
     [[ "$INSTALL_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "MUI_INSTALL_DIR must be an absolute path without spaces"
@@ -507,7 +512,7 @@ download_mihomo() {
 install_repo_file() {
     local name="$1" destination="$2" mode="$3" local_file
     local_file="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/${name}"
-    if [[ -f "$local_file" ]]; then install -m "$mode" "$local_file" "$destination"
+    if [[ -n "${MUI_BINARY_PATH:-}" && -f "$local_file" ]]; then install -m "$mode" "$local_file" "$destination"
     else curl -fsSL --retry 3 "$(github_url "${RAW_BASE}/${name}")" -o "$destination"; chmod "$mode" "$destination"
     fi
 }

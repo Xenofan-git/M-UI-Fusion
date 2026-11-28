@@ -58,16 +58,28 @@ random_alnum() {
 
 update() {
     require_root
-    local script; script="$(mktemp /tmp/m-ui-update.XXXXXX.sh)"
-    if ! curl -fsSL --retry 3 "$INSTALL_URL" -o "$script"; then
-        rm -f -- "$script"
+    local script workdir update_url="$INSTALL_URL" tag="" i
+    local args=("$@")
+    for ((i=0; i<${#args[@]}; i++)); do
+        case "${args[$i]}" in
+            --version) if ((i+1<${#args[@]})); then tag="${args[$((i+1))]}"; fi ;;
+            --version=*) tag="${args[$i]#*=}" ;;
+        esac
+    done
+    if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        update_url="https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/$tag/install.sh"
+    fi
+    workdir="$(mktemp -d /tmp/m-ui-update.XXXXXX)"
+    script="$workdir/install.sh"
+    if ! curl -fsSL --retry 3 "$update_url" -o "$script"; then
+        rm -rf -- "$workdir"
         die "$(t dl_installer_fail)"
     fi
     if ! bash "$script" --update "$@"; then
-        rm -f -- "$script"
+        rm -rf -- "$workdir"
         return 1
     fi
-    rm -f -- "$script"
+    rm -rf -- "$workdir"
 }
 
 install_cmd() {
