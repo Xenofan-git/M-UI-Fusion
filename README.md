@@ -20,37 +20,15 @@
 
 **Стабильный релиз v1.0.0:** адаптивный Smart Health Monitor, Watchdog Mihomo, постоянная диагностика, восстановление обновлений подписок и усовершенствованное управление правилами и балансировщиками. [Полное двуязычное описание выпуска](docs/releases/v1.0.0.md).
 
-## Быстрая установка по SSH на Linux (AMD64 / ARM64 и другие архитектуры)
+## Быстрая установка одной командой (Linux)
 
-Подключитесь к своему Linux-серверу с компьютера или из SSH-клиента на телефоне (замените `USER` и `SERVER_IP`):
-
-```bash
-ssh USER@SERVER_IP
-```
-
-Через Tailscale, если сервер доступен в вашей сети (замените `TAILSCALE_IP`):
+Подключитесь к своему серверу по SSH и выполните одну команду:
 
 ```bash
-ssh USER@TAILSCALE_IP
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
 ```
 
-Уже **на сервере Linux** загрузите и проверьте установщик нашего форка:
-
-```bash
-curl -fL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/main/install.sh -o /tmp/m-ui-fusion-install.sh
-bash -n /tmp/m-ui-fusion-install.sh
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0 --listen-ip 127.0.0.1 --port 34567 --no-ssl
-```
-
-Если m-ui уже установлена, сначала сделайте резервную копию и используйте **обновление с сохранением настроек**:
-
-```bash
-sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.0
-sudo systemctl is-active m-ui
-sudo /usr/local/m-ui/m-ui version
-```
-
-M-UI Fusion не привязан к определённой модели устройства: установщик выбирает бинарник под архитектуру сервера автоматически. Полная инструкция с командой резервного копирования и отката: **[Русская инструкция](docs/INSTALL.ru.md) / [English guide](docs/INSTALL.en.md)**. Не публикуйте порт панели в интернет без HTTPS и защиты доступа.
+Установщик автоматически определит архитектуру (AMD64, ARM64 и другие поддерживаемые), проверит SHA-256 бинарника M-UI Fusion, установит Mihomo и запустит панель. При новой установке он предложит настроить TLS и выведет адрес панели, логин и пароль. По умолчанию панель слушает все интерфейсы: ограничьте доступ доверенной сетью или межсетевым экраном, не открывайте HTTP-панель в интернет. Для защищённого доступа по SSH-туннелю, резервного копирования, обновления и отката см. [подробную инструкцию](docs/INSTALL.ru.md).
 
 ---
 
@@ -118,12 +96,10 @@ M-UI Fusion не привязан к определённой модели ус�
 
 ## Установка в Linux
 
-Выполните от имени `root` в Linux с systemd или OpenRC:
+Для Linux с systemd или OpenRC выполните ту же команду:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/main/install.sh -o /tmp/m-ui-fusion-install.sh
-bash -n /tmp/m-ui-fusion-install.sh
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0 --no-ssl
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
 ```
 
 Установщик выбирает свободный пятизначный порт панели и генерирует путь панели из 16 символов, имя пользователя из 14 символов и пароль из 16 символов. Адрес и учётные данные выводятся один раз в конце установки. Можно явно указать порт. Для привязки только к локальному интерфейсу дополнительно задайте `--listen-ip SERVER_LOCAL_IP`, заменив переменную реальным адресом интерфейса:
@@ -263,37 +239,15 @@ m-ui распространяется по лицензии [GNU General Public 
 
 **Stable release v1.0.0:** adaptive Smart Health Monitor, Mihomo Watchdog, persistent health diagnostics, subscription recovery and refined routing/balancer management. See the [complete bilingual release notes](docs/releases/v1.0.0.md).
 
-## Quick SSH installation (Linux)
+## Quick installation with one command (Linux)
 
-Connect to your Linux server from an authorized SSH client (replace `USER` and `SERVER_IP` with your own values):
-
-```bash
-ssh USER@SERVER_IP
-```
-
-Alternatively, if your server is accessible via Tailscale (replace `TAILSCALE_IP`):
+Connect to your server over SSH and run one command:
 
 ```bash
-ssh USER@TAILSCALE_IP
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
 ```
 
-Then **on the Linux server** download, syntax-check, and run the M-UI Fusion installer:
-
-```bash
-curl -fL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/main/install.sh -o /tmp/m-ui-fusion-install.sh
-bash -n /tmp/m-ui-fusion-install.sh
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0 --listen-ip 127.0.0.1 --port 34567 --no-ssl
-```
-
-For an existing installation, first back up the binary and state, then use:
-
-```bash
-sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.0
-sudo systemctl is-active m-ui
-sudo /usr/local/m-ui/m-ui version
-```
-
-M-UI Fusion is not tied to a specific device. The installer detects the Linux architecture (including AMD64 and ARM64) and chooses unique credentials and a panel URL. Restrict access to trusted networks; `--no-ssl` is suitable only for protected LAN/VPN access. **Full backup, rollback, SSH tunnel and upgrade steps:** [English](docs/INSTALL.en.md) / [Russian](docs/INSTALL.ru.md).
+The installer automatically detects the architecture (AMD64, ARM64 and other supported architectures), verifies the M-UI Fusion binary's SHA-256, installs Mihomo and starts the panel. On a new installation it offers TLS setup and prints the panel URL, username and password. By default the panel listens on all interfaces: restrict access to a trusted network or firewall, and never expose an HTTP panel to the public internet. For protected SSH tunnel access, backups, upgrades and rollback, see the [full guide](docs/INSTALL.en.md).
 
 ## Build this fork
 
@@ -377,12 +331,10 @@ For complete documentation, visit the [m-ui Wiki](https://github.com/RomanovCaes
 
 ## Linux installation
 
-Run as `root` on a Linux system using systemd or OpenRC:
+On Linux with systemd or OpenRC, run the same command:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/main/install.sh -o /tmp/m-ui-fusion-install.sh
-bash -n /tmp/m-ui-fusion-install.sh
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0 --no-ssl
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
 ```
 
 The installer picks an unused five-digit panel port and generates a 16-character panel path, a 14-character username, and a 16-character password. It prints the access URL and credentials once at the end. You can set a fixed port; optionally add `--listen-ip SERVER_LOCAL_IP` after replacing the placeholder with an address assigned to your server:
