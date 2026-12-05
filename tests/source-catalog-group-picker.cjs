@@ -21,7 +21,7 @@ assert(html.includes('static/outbound-subscriptions.css?v=125'));
 assert(html.includes('static/mihomo-balancer-servers.js?v=144'));
 assert(html.includes('static/mihomo-settings.js?v=141'));
 assert(html.includes('static/mihomo-settings.css?v=145'));
-assert(html.includes('static/i18n.js?v=126'));
+assert(html.includes('static/i18n.js?v=127'));
 assert(src.includes("sourcePicker.name='sourceId'"));
 assert(src.includes("sourceLabel=make('label','outsub-source-choice-label','Выбрать подписку')"));
 assert(src.includes("sourceChoice.add(new Option(display,source.id))"));
