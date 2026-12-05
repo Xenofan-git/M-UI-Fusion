@@ -40,7 +40,7 @@ For OpenRC-based devices, use rc-service/rc-update instead of systemctl commands
 
 ~~~bash
 curl -fL --retry 3 \
-  https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/main/install.sh \
+  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/install.sh \
   -o /tmp/m-ui-fusion-install.sh
 bash -n /tmp/m-ui-fusion-install.sh
 less /tmp/m-ui-fusion-install.sh
@@ -189,3 +189,18 @@ Use an unprivileged Debian or Ubuntu LXC with a running systemd, its own network
 - `--access local` binds to 127.0.0.1 for SSH forwarding. Public HTTP is not recommended. The installer never disables firewalls or changes Proxmox settings.
 
 An existing installation without an explicit action offers 1 — update, 2 — clean reinstall retaining the old data directory, 3 — remove binaries and service while retaining data, 0 — cancel. For noninteractive use, pass `--update`, `--reinstall` or `--remove` explicitly. Other applications' services and configurations are not changed.
+
+
+## Uninstall and restore after removal
+
+Prefer re-running the official quick-install command from the [README](../README.md#quick-installation-with-one-command-linux) and selecting option 3, or run the downloaded installer with an explicit action:
+
+```bash
+sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0 --remove
+```
+
+Omit sudo when already root. This stops and removes the service and autostart, M-UI Fusion and bundled Mihomo binaries, manager and link. /usr/local/m-ui/data, configuration and backups remain. To restore after removal, use --update with the official installer. A clean reinstall (--reinstall) instead generates new settings and credentials and retains the old data directory separately. Save an independent backup before each operation; do not remove external certificates, unrelated services or packages.
+
+For full removal including data, while the manager remains installed, use `sudo m-ui uninstall` (option 13 in `sudo m-ui`). Confirm removal, then separately choose whether to delete data. Answer N to retain it. Full removal of the standard /usr/local/m-ui directory also deletes its local backups; export them elsewhere first. Prefer --remove for data-preserving removal because it verifies service stop and removal. Verify the service and binaries are absent afterwards. This applies to native Linux installations, not Docker.
+
+> For stable updates, download install.sh from the **release assets**, not the old source tree of the tag. Published binaries can change without changing v1.0.0; the new panel compares build SHA-256 values.
