@@ -972,7 +972,19 @@ if [[ $new_install -eq 1 || -n "$SSL_MODE" ]]; then
     fi
 fi
 
-settings="$($BIN_PATH settings --data-dir "$DATA_DIR")"
+# The settings CLI runs load()/migration and may write state.json. Never
+# point it at the live state while the panel is running. Use an atomic-read
+# snapshot in the protected installer directory, including its fallback.
+read_panel_settings() {
+    local snapshot="$TEMP_DIR/read-settings"
+    mkdir -m 0700 "$snapshot" || return 1
+    cp -- "$DATA_DIR/state.json" "$snapshot/state.json" || return 1
+    if [[ -f "$DATA_DIR/state.json.bak" ]]; then
+        cp -- "$DATA_DIR/state.json.bak" "$snapshot/state.json.bak" || return 1
+    fi
+    "$BIN_PATH" settings --data-dir "$snapshot"
+}
+settings="$(read_panel_settings)" || die "could not read panel settings safely"
 current_listen="$(printf '%s\n' "$settings" | sed -n 's/^listen-ip: //p')"
 current_port="$(printf '%s\n' "$settings" | sed -n 's/^port: //p')"
 current_path="$(printf '%s\n' "$settings" | sed -n 's/^path: //p')"
