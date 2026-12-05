@@ -55,6 +55,6 @@ for(const k of keys){
 }
 for(const [file,version] of [
  ['mihomo-balancer-servers.js','144'],['mihomo-settings.js','141'],['mihomo-settings.css','145'],
- ['outbound-subscriptions.css','125'],['i18n.js','127'],['i18n-locales.js','121']
+ ['outbound-subscriptions.css','125'],['i18n.js','128'],['i18n-locales.js','122']
 ])assert(html.includes('static/'+file+'?v='+version),'asset cache '+file);
 console.log('PASS: SVG balancer tabs, stable flags, clipboard fallback, filter preview, centered Apply status, 11 translations');

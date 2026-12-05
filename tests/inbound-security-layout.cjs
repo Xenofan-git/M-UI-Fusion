@@ -6,7 +6,7 @@ const css=fs.readFileSync('web/mihomo-settings.css','utf8');
 const dict=fs.readFileSync('web/i18n.js','utf8');
 assert(html.includes('static/mihomo-settings.js?v=141'));
 assert(html.includes('static/mihomo-settings.css?v=145'));
-assert(html.includes('static/i18n.js?v=127'));
+assert(html.includes('static/i18n.js?v=128'));
 const security=html.match(/<details class="inbound-form-section inbound-security" open>[\s\S]*?<\/details>/)?.[0];
 assert(security,'inbound security form section must exist');
 assert(!security.includes('<div class="field field-security"><label>Security</label>'),'redundant noninteractive security label must be gone');

@@ -27,7 +27,7 @@ assert(paletteCSS.includes('-webkit-text-fill-color:#fff!important'),'older Chro
 assert(css.includes('.mui-mihomo-status-backdrop[data-phase="pending"]'));
 assert(css.includes('.mui-mihomo-status-backdrop[data-phase="error"]'));
 assert(css.includes('background:linear-gradient(160deg,#009B77,#08795E)'));
-for(const [asset,version] of [['mihomo-settings.js','141'],['mihomo-settings.css','145'],['i18n.js','127'],['i18n-locales.js','121']])
+for(const [asset,version] of [['mihomo-settings.js','141'],['mihomo-settings.css','145'],['i18n.js','128'],['i18n-locales.js','122']])
  assert(html.includes('static/'+asset+'?v='+version),asset+' cache version');
 const keys=['mh.operationSaving','mh.operationSaveTitle','mh.operationRestarting','mh.operationRestartTitle','mh.operationFailureTitle','mh.operationRestartSuccess'];
 for(const key of keys){

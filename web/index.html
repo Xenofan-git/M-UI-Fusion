@@ -998,6 +998,11 @@
       .field.full { grid-column: auto; }
       .back-top { right: 20px; bottom: 40px; }
     }
+    .panel-update-progress { display:flex; align-items:center; gap:0.65rem; min-height:2rem; padding:0.35rem 0.8rem; }
+    .panel-update-progress[hidden],.panel-update-progress [hidden] {display:none!important;}
+    .panel-update-progress progress {max-width:5rem;}
+    .panel-update-progress.is-error {font-weight:600;}
+    .panel-update-progress button {margin-inline-start:auto;}
   </style>
   <link rel="stylesheet" href="static/liquid-optics.css" data-ui-only="liquid">
   <link rel="stylesheet" href="static/liquid-toggle.css" data-ui-only="liquid">
@@ -1014,8 +1019,8 @@
 </head>
 <body>
   <script src="static/icons-lucide.js" data-ui-only="shadcn"></script><script src="static/icons-material.js" data-ui-only="md3"></script><script src="static/sf-symbols.js"></script>
-  <script src="static/i18n-locales.js?v=121"></script>
-  <script src="static/i18n.js?v=127"></script>
+  <script src="static/i18n-locales.js?v=122"></script>
+  <script src="static/i18n.js?v=128"></script>
   <div class="ambient-backdrop" aria-hidden="true">
     <div class="aurora-orb orb-1"></div>
     <div class="aurora-orb orb-2"></div>
@@ -1051,6 +1056,11 @@
     <div class="drawer-mask" id="drawer-mask"></div>
     <section class="content">
       <header class="topbar"><div class="crumb">M-UI Fusion <span>/</span> <strong id="crumb">Обзор</strong></div><div class="top-actions"><div class="top-theme-control" id="top-theme-control"><button class="outline-btn theme-toggle" id="theme-toggle" type="button" aria-haspopup="true" aria-controls="top-theme-menu" aria-expanded="false"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-bulb"></use></svg><span data-i18n="nav.theme">Тема</span><svg class="sf-symbol theme-menu-chevron" aria-hidden="true"><use href="#sf-down"></use></svg></button><div class="top-theme-menu" id="top-theme-menu" role="menu" aria-label="Тема" hidden><button type="button" role="menuitemradio" data-theme-choice="light" aria-checked="false"><span data-i18n="nav.light">Светлая</span><span class="theme-selected" aria-hidden="true">✓</span></button><button type="button" role="menuitemradio" data-theme-choice="dark" aria-checked="false"><span data-i18n="nav.dark">Тёмная</span><span class="theme-selected" aria-hidden="true">✓</span></button><div class="theme-menu-divider" role="separator"></div><div class="theme-menu-section-label" data-i18n="nav.colorSkins">Цветовые скины</div><button type="button" role="menuitemradio" data-skin-choice="graphite" aria-checked="false"><span class="skin-swatch skin-swatch-graphite" aria-hidden="true"></span><span data-i18n="nav.skin.graphite">Графитовая</span><span class="theme-selected" aria-hidden="true">✓</span></button><button type="button" role="menuitemradio" data-skin-choice="ivory" aria-checked="false"><span class="skin-swatch skin-swatch-ivory" aria-hidden="true"></span><span data-i18n="nav.skin.ivory">Слоновая кость</span><span class="theme-selected" aria-hidden="true">✓</span></button><button type="button" role="menuitemradio" data-skin-choice="emerald" aria-checked="false"><span class="skin-swatch skin-swatch-emerald" aria-hidden="true"></span><span data-i18n="nav.skin.emerald">Изумрудная</span><span class="theme-selected" aria-hidden="true">✓</span></button><button type="button" role="menuitemradio" data-skin-choice="aurora" aria-checked="false"><span class="skin-swatch skin-swatch-aurora" aria-hidden="true"></span><span data-i18n="nav.skin.aurora">Аврора</span><span class="theme-selected" aria-hidden="true">✓</span></button></div></div><button class="outline-btn" id="refresh"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-sync"></use></svg><span data-i18n="topbar.refresh">Обновить данные</span></button><button class="outline-btn" id="panel-update" type="button" data-i18n-title="topbar.panelUpdate" data-i18n-aria="topbar.panelUpdate"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-cloud-download"></use></svg><span data-i18n="topbar.panelUpdate">Обновить панель</span></button><button class="icon-btn" id="logout" title="Выйти" data-i18n-title="nav.logOut"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-logout"></use></svg></button></div></header>
+      <div id="panel-update-progress" class="panel-update-progress" role="status" aria-live="polite" hidden>
+        <progress id="panel-update-progress-spinner" aria-labelledby="panel-update-progress-text"></progress>
+        <span id="panel-update-progress-text"></span>
+        <button id="panel-update-progress-dismiss" class="outline-btn" type="button" data-i18n="common.close" hidden>×</button>
+      </div>
       <div class="security-banner" id="panel-security-banner" hidden><strong data-i18n="banner.securityTitle">Уведомление безопасности</strong><span>面板当前未配置 HTTPS TLS 证书，建议在面板设置中配置证书和私钥并重启 m-ui。</span><button id="dismiss-security-banner" type="button" title="Закрыть" data-i18n-title="common.close"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-close"></use></svg></button></div>
       <div class="security-banner" id="panel-path-banner" hidden><strong data-i18n="banner.securityTitle">Уведомление безопасности</strong><span data-i18n-html="banner.pathText">面板当前直接挂在根路径 <code>/</code> 上，任何扫到这个端口的脚本都能立刻拿到登录页并开始撞库爆破。请在面板设置中把「面板 URI 路径」改成一个不易猜到的值（例如 <code>/a-users-path/</code>），改完只有带这个路径的地址才能访问面板。</span><button id="dismiss-path-banner" type="button" title="Закрыть" data-i18n-title="common.close"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-close"></use></svg></button></div>
       <main class="main">
@@ -1287,10 +1297,13 @@
     async function api(path, opts={}) {
       const r=await fetch(panelURL(path),{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});
       const loginRedirect=r.redirected&&new URL(r.url,location.href).pathname===new URL(panelURL('login'),location.href).pathname;
-      if(r.status===401||loginRedirect){location.href=panelURL('login');throw new Error(muiT('msg.sessionExpired'));}
+      if(r.status===401||loginRedirect){
+        const error=new Error(muiT('msg.sessionExpired'));error.status=401;
+        location.href=panelURL('login');throw error;
+      }
       let d;
       try{d=await r.json();}catch{throw new Error(muiT('msg.requestFailed'));}
-      if(!r.ok||d==null||d.ok===false)throw new Error(d?.message||muiT('msg.requestFailed'));
+      if(!r.ok||d==null||d.ok===false){const error=new Error(d?.message||muiT('msg.requestFailed'));error.status=r.status;throw error;}
       return d.data ?? d;
     }
     function setView(name) { app.currentView=name; $$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name)); $$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name)); $('#crumb').textContent=muiT(labels[name]); syncInkBars(); setDrawerOpen(false); if(name==='config') loadRaw(); if(name==='logs') renderLogs(); if(name==='connections') renderConnections(); if(name==='subtemplates') window.MUISubTemplates?.load(); }
@@ -1743,6 +1756,70 @@
     $('#sidebar-logout').onclick=logout;
     $('#logout').onclick=logout;
     $('#refresh').onclick=refresh;
+    const panelUpdateStateKey='mui-panel-update:'+panelBase();
+    const panelUpdateDismiss=()=>{ $('#panel-update-progress').hidden=true; };
+    let pendingPanelUpdate=null, panelUpdateTimer, panelUpdateResultKey='';
+    function showPanelUpdateProgress(key, spinning=false, failed=false){
+      panelUpdateResultKey=key;
+      const notice=$('#panel-update-progress');
+      notice.hidden=false;
+      notice.dataset.panelUpdateState={
+        'panelUpdate.progressRunning':'running','panelUpdate.progressReconnect':'reconnecting',
+        'panelUpdate.progressSuccess':'succeeded','panelUpdate.progressUnverified':'unverified',
+        'panelUpdate.failed':'failed','panelUpdate.progressMismatch':'failed','panelUpdate.progressTimedOut':'failed'
+      }[key];
+      notice.classList.toggle('is-error',failed);
+      $('#panel-update-progress-text').textContent=muiT(key);
+      $('#panel-update-progress-spinner').hidden=!spinning;
+      $('#panel-update-progress-dismiss').hidden=spinning;
+    }
+    function rememberPanelUpdate(operation){
+      pendingPanelUpdate=operation;
+      try{
+        if(operation)sessionStorage.setItem(panelUpdateStateKey,JSON.stringify(operation));
+        else sessionStorage.removeItem(panelUpdateStateKey);
+      }catch{}
+    }
+    function finishPanelUpdate(key, failed=false){
+      clearTimeout(panelUpdateTimer);
+      rememberPanelUpdate(null);
+      $('#panel-update').disabled=false;
+      showPanelUpdateProgress(key,false,failed);
+    }
+    async function pollPanelUpdate(){
+      clearTimeout(panelUpdateTimer);
+      const operation=pendingPanelUpdate;
+      if(!operation)return;
+      if(Date.now()>operation.deadline){finishPanelUpdate('panelUpdate.progressTimedOut',true);return;}
+      try{
+        const result=await api('/api/panel/update?progress='+operation.id,{cache:'no-store',signal:AbortSignal.timeout(6000)});
+        if(operation!==pendingPanelUpdate)return;
+        if(result.job==='failed'){finishPanelUpdate('panelUpdate.failed',true);return;}
+        if(result.job==='succeeded'){
+          if(!operation.sha){finishPanelUpdate('panelUpdate.progressUnverified');return;}
+          if(result.current===operation.tag&&result.currentBinarySHA256===operation.sha){
+            finishPanelUpdate('panelUpdate.progressSuccess');return;
+          }
+          finishPanelUpdate('panelUpdate.progressMismatch',true);return;
+        }
+        showPanelUpdateProgress(result.job==='running'?'panelUpdate.progressRunning':'panelUpdate.progressReconnect',true);
+      }catch(error){
+        if(operation!==pendingPanelUpdate)return;
+        showPanelUpdateProgress('panelUpdate.progressReconnect',true);
+        if(error.status===401)return; // api() redirects; same-tab sign-in resumes below
+      }
+      panelUpdateTimer=setTimeout(pollPanelUpdate,1500);
+    }
+    function resumePanelUpdate(){
+      let operation;
+      try{operation=JSON.parse(sessionStorage.getItem(panelUpdateStateKey)||'null');}catch{}
+      if(!operation||!/^[0-9a-f]{32}$/.test(operation.id)||!Number.isFinite(operation.deadline))return;
+      rememberPanelUpdate(operation);
+      $('#panel-update').disabled=true;
+      showPanelUpdateProgress('panelUpdate.progressReconnect',true);
+      void pollPanelUpdate();
+    }
+    $('#panel-update-progress-dismiss').onclick=panelUpdateDismiss;
     $('#panel-update').onclick=async()=>{
       const button=$('#panel-update');
       if(button.disabled)return;
@@ -1765,11 +1842,24 @@
         const title=muiT(replacing?'panelUpdate.replaceBuild':'topbar.panelUpdate');
         const confirmKey=!replacing?'panelUpdate.confirm':info.buildState==='different'?'panelUpdate.confirmDifferentBuild':'panelUpdate.confirmUnknownBuild';
         if(!await muiConfirm(versionText+'\n'+muiT(confirmKey),{title,confirmText:title,danger:true}))return;
-        const request={tag:info.latest};
-        if(replacing){request.replaceBuild=true;request.binarySHA256=info.binarySHA256||'';}
-        await api('/api/panel/update',{method:'POST',headers:{'X-MUI-Panel-Update':'1'},body:JSON.stringify(request)});
-        toast(muiT('panelUpdate.started'));
-      }catch(e){toast(e.message,true);}finally{button.disabled=false;}
+        const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+        const sha=info.binarySHA256||'';
+        const request={tag:info.latest,jobID:id,binarySHA256:sha};
+        if(replacing)request.replaceBuild=true;
+        rememberPanelUpdate({id,tag:info.latest,sha,deadline:Date.now()+12*60*1000});
+        showPanelUpdateProgress('panelUpdate.progressRunning',true);
+        try{
+          await api('/api/panel/update',{method:'POST',headers:{'X-MUI-Panel-Update':'1'},body:JSON.stringify(request),signal:AbortSignal.timeout(30000)});
+        }catch(error){
+          if(error.status===401){rememberPanelUpdate(null);return;}
+          if(error.status>=400){
+            finishPanelUpdate('panelUpdate.failed',true);toast(error.message,true);return;
+          }
+          // A lost response cannot tell whether the job started; follow its ID, never re-submit.
+          showPanelUpdateProgress('panelUpdate.progressReconnect',true);
+        }
+        void pollPanelUpdate();
+      }catch(e){toast(e.message,true);}finally{button.disabled=pendingPanelUpdate!==null;}
     };
     $('#sider-trigger').onclick=()=>setSiderCollapsed(!document.body.classList.contains('sider-collapsed'));
     $('#drawer-handle').onclick=()=>setDrawerOpen(!$('#sidebar').classList.contains('open'));
@@ -1954,6 +2044,9 @@
       $$('.modal-backdrop.open').forEach(modal=>muiApply(modal));
     }
     window.addEventListener('mui-langchange',refreshLanguageUI);
+    window.addEventListener('mui-langchange',()=>{
+      if(panelUpdateResultKey)$('#panel-update-progress-text').textContent=muiT(panelUpdateResultKey);
+    });
     $('#settings-form [name="language"]')?.addEventListener('change',event=>{
       changePanelLanguage(event.target.value);
     });
@@ -1964,6 +2057,7 @@
     applyTheme(localStorage.getItem('mui-theme')==='dark');
     if(savedColorSkin)applyColorSkin(savedColorSkin);
     setSiderCollapsed(localStorage.getItem('mui-sider-collapsed')==='true'); $('#inbounds-auto-interval').value=localStorage.getItem('mui-inbounds-interval')||'5000'; $('#inbounds-auto-enabled').checked=localStorage.getItem('mui-inbounds-auto')==='true'; if($('#inbounds-auto-enabled').checked)setInboundAutoRefresh(true);
+    resumePanelUpdate();
     refresh(); setInterval(()=>{if(app.currentView!=='inbounds')refresh();}, 5000);
   </script>
   <script src="static/liquid-optics.js" data-ui-only="liquid"></script>

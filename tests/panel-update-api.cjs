@@ -24,34 +24,94 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
   response=json(200,{ok:false,message:'update failed'});
   await assert.rejects(sandbox.api('/api/panel/update'),/update failed/);
   response=json(401,{});await assert.rejects(sandbox.api('/api/panel/update'),/msg.sessionExpired/);
-  const handler=html.slice(html.indexOf("    $('#panel-update').onclick=async()=>{"),html.indexOf("    $('#sider-trigger').onclick="));
-  const tag='v1.0.0', sha='a'.repeat(64), button={disabled:false}, calls=[];
-  let info, answer=true;
-  const ui={
-    $:()=>button,
-    muiT:k=>k,
-    toast:(...args)=>calls.push(['toast',...args]),
-    muiAlert:async(...args)=>{calls.push(['alert',...args]);},
-    muiConfirm:async(...args)=>{calls.push(['confirm',...args]);return answer;},
-    window:{open:(...args)=>calls.push(['open',...args])},
-    api:async(path,o)=>{if(o) calls.push(['install',JSON.parse(o.body),o.headers]); return info;}
-  };
-  vm.createContext(ui);vm.runInContext(handler,ui);
-  const check=async(i)=>{calls.length=0;info={current:tag,latest:tag,comparable:true,newer:false,job:'idle',...i};await button.onclick();assert.equal(button.disabled,false);};
-  await check({buildState:'same'});
+  const handler=html.slice(html.indexOf("    const panelUpdateStateKey="),html.indexOf("    $('#sider-trigger').onclick="));
+  const tag='v1.0.0', sha='a'.repeat(64), id='0a'.repeat(16);
+  const storage=new Map(), calls=[], results=[];
+  let info, answer=true, postError;
+  function makePage(){
+    const nodes=new Map();
+    function node(selector){
+      if(!nodes.has(selector))nodes.set(selector,{disabled:false,hidden:true,dataset:{},classList:{toggle(){}}});
+      return nodes.get(selector);
+    }
+    const ui={
+      $:node,panelBase:()=>'/panel/',
+      sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+      crypto:{getRandomValues:b=>{b.fill(10);return b;}},
+      AbortSignal, clearTimeout(){}, setTimeout(){return 1;},
+      muiT:k=>k,
+      toast:(...args)=>calls.push(['toast',...args]),
+      muiAlert:async(...args)=>{calls.push(['alert',...args]);},
+      muiConfirm:async(...args)=>{calls.push(['confirm',...args]);return answer;},
+      window:{open:(...args)=>calls.push(['open',...args])},
+      api:async(path,o)=>{
+        if(o?.method==='POST'){
+          calls.push(['install',JSON.parse(o.body),o.headers]);
+          if(postError)throw postError;
+          return {};
+        }
+        if(path.includes('?progress=')){
+          calls.push(['poll',path]);
+          const result=results.shift()||{job:'waiting'};
+          if(result instanceof Error)throw result;
+          return result;
+        }
+        return info;
+      }
+    };
+    vm.createContext(ui);vm.runInContext(handler,ui);
+    return {ui,button:node('#panel-update'),state:()=>node('#panel-update-progress').dataset.panelUpdateState};
+  }
+  let page=makePage();
+  const base={current:tag,latest:tag,comparable:true,newer:false,job:'idle'};
+  const different={buildState:'different',canReplace:true,binarySHA256:sha};
+  const click=async(i)=>{calls.length=0;info={...base,...i};await page.button.onclick();};
+  const request=()=>calls.find(c=>c[0]==='install')?.[1];
+  const pending=()=>JSON.parse(storage.get('mui-panel-update:/panel/')||'null');
+  await click({buildState:'same'});
   assert.equal(calls[0][0],'alert'); assert.match(calls[0][1],/sameBuild/);
-  await check({buildState:'different',canReplace:true,binarySHA256:sha});
-  assert.equal(calls[0][0],'confirm');assert.match(calls[0][1],/confirmDifferentBuild/);
-  assert.deepEqual(calls[1][1],{tag,replaceBuild:true,binarySHA256:sha});
-  await check({buildState:'unknown',canReplace:true});
-  assert.match(calls[0][1],/confirmUnknownBuild/);assert.deepEqual(calls[1][1],{tag,replaceBuild:true,binarySHA256:''});
-  answer=false;await check({buildState:'different',canReplace:true,binarySHA256:sha});
-  assert(!calls.some(c=>c[0]==='install'));
-  answer=true;await check({job:'failed',buildState:'different',canReplace:true,binarySHA256:sha});
-  assert.equal(calls[0][1],'panelUpdate.failed');assert(calls.some(c=>c[0]==='install'));
-  answer=false;await check({buildState:'unavailable'});
-  assert.match(calls[0][1],/panelUpdate.manual/);assert(!calls.some(c=>c[0]==='install'));
-  answer=true;await check({latest:'v1.0.1',newer:true,canInstall:true});
-  assert.deepEqual(calls[1][1],{tag:'v1.0.1'});
-  console.log('PASS: API errors, same/different/unknown builds, confirmation, cancellation and stable update');
+  assert(!request());
+  answer=false;await click(different);
+  assert(!request());assert.equal(pending(),null);
+  answer=true;results.push({job:'running'});await click(different);
+  assert.match(calls[0][1],/confirmDifferentBuild/);
+  assert.deepEqual(request(),{tag,jobID:id,binarySHA256:sha,replaceBuild:true});
+  assert.equal(page.state(),'running');assert(page.button.disabled);assert.equal(pending().sha,sha);
+  assert(calls.some(c=>c[0]==='poll'&&c[1].endsWith('?progress='+id)));
+  results.push(new TypeError('network temporarily unavailable'));
+  await page.ui.pollPanelUpdate();assert.equal(page.state(),'reconnecting');assert(page.button.disabled);
+  const auth=new Error('redirected to login');auth.status=401;
+  results.push(auth);await page.ui.pollPanelUpdate();assert.equal(pending().id,id);
+  page=makePage();
+  results.push({job:'succeeded',current:tag,currentBinarySHA256:sha});
+  page.ui.resumePanelUpdate();await new Promise(setImmediate);
+  assert.equal(page.state(),'succeeded');assert.equal(pending(),null);assert(!page.button.disabled);
+  await click({buildState:'same'});
+  assert(calls.some(c=>c[0]==='alert'));assert(!request());
+  results.push({job:'failed'});await click({job:'failed',...different});
+  assert.equal(calls[0][1],'panelUpdate.failed');assert.equal(page.state(),'failed');
+  assert.equal(pending(),null);
+  results.push({job:'succeeded',current:tag,currentBinarySHA256:'b'.repeat(64)});await click(different);
+  assert.equal(page.state(),'failed','wrong running digest must not report success');
+  results.push({job:'running',current:tag,currentBinarySHA256:sha});await click(different);
+  assert.equal(page.state(),'running','matching digest alone cannot report success');
+  results.push({job:'failed'});await page.ui.pollPanelUpdate();assert.equal(page.state(),'failed');
+  results.push({job:'succeeded',current:tag,currentBinarySHA256:sha});await click({buildState:'unknown',canReplace:true});
+  assert.match(calls[0][1],/confirmUnknownBuild/);assert.deepEqual(request(),{tag,jobID:id,binarySHA256:'',replaceBuild:true});
+  assert.equal(page.state(),'unverified','legacy update needs a confirmed digest for success');
+  postError=auth;await click(different);
+  assert.equal(pending(),null,'a rejected initial POST must not leave a pending job');
+  assert(!calls.some(c=>c[0]==='poll'));
+  postError=new TypeError('lost POST response');
+  results.push({job:'waiting'});await click(different);
+  assert.equal(page.state(),'reconnecting');assert.equal(pending().id,id);
+  assert.equal(calls.filter(c=>c[0]==='install').length,1);
+  postError=null;results.push({job:'succeeded',current:tag,currentBinarySHA256:sha});
+  await page.ui.pollPanelUpdate();assert.equal(page.state(),'succeeded');
+  answer=false;await click({buildState:'unavailable'});
+  assert.match(calls[0][1],/panelUpdate.manual/);assert(!request());
+  answer=true;results.push({job:'succeeded',current:'v1.0.1',currentBinarySHA256:sha});
+  await click({latest:'v1.0.1',newer:true,canInstall:true,binarySHA256:sha});
+  assert.deepEqual(request(),{tag:'v1.0.1',jobID:id,binarySHA256:sha});assert.equal(page.state(),'succeeded');
+  console.log('PASS: update API, browser progress, cancel, reload/reauth, failure, job+hash success and no reoffer');
 })().catch(e=>{console.error(e);process.exit(1);});

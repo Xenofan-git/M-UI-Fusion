@@ -26,6 +26,10 @@ const panelBuildMarker = "# MUI_BUILD_EXPECTATION_V1"
 const panelReleaseAPI = "https://api.github.com/repos/Xenofan-git/M-UI-Fusion/releases/latest"
 
 var panelStableTag = regexp.MustCompile("^v(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$")
+var panelUpdateJobID = regexp.MustCompile("^[0-9a-f]{32}$")
+
+const panelUpdateDescription = "M-UI Fusion panel update "
+
 var panelSHA256 = regexp.MustCompile("^[0-9a-f]{64}$")
 var panelUpdateMu sync.Mutex
 
@@ -166,7 +170,7 @@ func fetchPanelBuildManifest(ctx context.Context, client *http.Client, asset git
 	return data, nil
 }
 
-func panelBuildState(ctx context.Context, release githubRelease, archive string) (state, published string) {
+func panelPublishedBuild(ctx context.Context, release githubRelease, archive string) (state, published string) {
 	manifest, verified := panelOfficialMetadata(release, panelBuildManifest)
 	if manifest.Name == "" {
 		return "unknown", ""
@@ -190,21 +194,48 @@ func panelBuildState(ctx context.Context, release githubRelease, archive string)
 	if !ok {
 		return "unavailable", ""
 	}
-	f, err := os.Open("/proc/self/exe")
-	if err != nil {
-		return "unavailable", ""
-	}
-	defer f.Close()
-	return comparePanelBuild(f, wanted)
+	return "verified", wanted
 }
 
-func comparePanelBuild(r io.Reader, wanted string) (state, published string) {
+func panelBuildState(ctx context.Context, release githubRelease, archive string) (state, published string) {
+	status, wanted := panelPublishedBuild(ctx, release, archive)
+	if status != "verified" {
+		return status, ""
+	}
+	actual := runningPanelBuildDigest()
+	if actual == "" {
+		return "unavailable", ""
+	}
+	if actual == wanted {
+		return "same", wanted
+	}
+	return "different", wanted
+}
+
+func runningPanelBuildDigest() string {
+	f, err := os.Open("/proc/self/exe")
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	return panelBinaryDigest(f)
+}
+
+func panelBinaryDigest(r io.Reader) string {
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(r, maximumDownload+1))
 	if err != nil || n <= 0 || n > maximumDownload {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func comparePanelBuild(r io.Reader, wanted string) (state, published string) {
+	actual := panelBinaryDigest(r)
+	if actual == "" {
 		return "unavailable", ""
 	}
-	if hex.EncodeToString(h.Sum(nil)) == wanted {
+	if actual == wanted {
 		return "same", wanted
 	}
 	return "different", wanted
@@ -299,14 +330,29 @@ func panelUpdateJobState(output string) string {
 }
 
 func panelUpdateJob(ctx context.Context) string {
+	state, _ := panelUpdateJobDetails(ctx)
+	return state
+}
+
+func panelUpdateJobDetails(ctx context.Context) (state, id string) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "systemctl", "show", panelUpdateUnit,
-		"-p", "LoadState", "-p", "ActiveState", "-p", "SubState", "-p", "Result").Output()
+		"-p", "LoadState", "-p", "ActiveState", "-p", "SubState", "-p", "Result", "-p", "Description").Output()
 	if err != nil && len(out) == 0 {
-		return "unknown"
+		return "unknown", ""
 	}
-	return panelUpdateJobState(string(out))
+	text := string(out)
+	return panelUpdateJobState(text), panelUpdateJobIdentity(text)
+}
+
+func panelUpdateJobIdentity(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		if id, ok := strings.CutPrefix(line, "Description="+panelUpdateDescription); ok && panelUpdateJobID.MatchString(id) {
+			return id
+		}
+	}
+	return ""
 }
 
 func panelUpdateRequestAllowed(r *http.Request) bool {
@@ -326,7 +372,31 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	// Read-only progress does not contact GitHub. It remains meaningful after
+	// the old panel was restarted or release metadata temporarily changed.
+	if r.Method == http.MethodGet && r.URL.Query().Get("progress") != "" {
+		id := r.URL.Query().Get("progress")
+		if !panelUpdateJobID.MatchString(id) {
+			fail(http.StatusBadRequest, "Invalid update operation")
+			return
+		}
+		state, currentDigest := "waiting", ""
+		if nativePanelUpdateSupported(r.Context()) {
+			job, activeID := panelUpdateJobDetails(r.Context())
+			if activeID == id {
+				state = job
+			}
+			if state == "succeeded" {
+				currentDigest = runningPanelBuildDigest()
+			}
+		}
+		writeJSON(w, http.StatusOK, apiResponse{OK: true, Data: map[string]string{
+			"job": state, "current": appVersion, "currentBinarySHA256": currentDigest,
+		}})
+		return
+	}
 	var input struct {
+		JobID        string `json:"jobID"`
 		Tag          string `json:"tag"`
 		ReplaceBuild bool   `json:"replaceBuild"`
 		BinarySHA256 string `json:"binarySHA256"`
@@ -337,7 +407,7 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
-		if err := decodeJSON(r, &input); err != nil || !keepPanelBuildTag(appVersion, input.Tag, input.ReplaceBuild) {
+		if err := decodeJSON(r, &input); err != nil || !keepPanelBuildTag(appVersion, input.Tag, input.ReplaceBuild) || (input.JobID != "" && !panelUpdateJobID.MatchString(input.JobID)) {
 			fail(http.StatusBadRequest, "Select a newer release or explicitly confirm a same-version build replacement")
 			return
 		}
@@ -361,11 +431,13 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 	canInstall := newer && ready
 	buildState, published := "unavailable", ""
 	canReplace := false
+	_, verifiedInstaller := panelOfficialMetadata(release, "install.sh")
+	bindable := ready && verifiedInstaller && nativePanelBuildReplaceSupported()
 	if keepPanelBuildTag(appVersion, release.TagName, true) && ready {
 		buildState, published = panelBuildState(r.Context(), release, archive)
-		_, verifiedInstaller := panelOfficialMetadata(release, "install.sh")
-		canReplace = verifiedInstaller && nativePanelBuildReplaceSupported() &&
-			(buildState == "different" || buildState == "unknown")
+		canReplace = bindable && (buildState == "different" || buildState == "unknown")
+	} else if newer && bindable {
+		_, published = panelPublishedBuild(r.Context(), release, archive)
 	}
 	if r.Method == http.MethodGet {
 		writeJSON(w, http.StatusOK, apiResponse{OK: true, Data: map[string]any{
@@ -376,7 +448,7 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if input.Tag != release.TagName ||
 		(input.ReplaceBuild && (!canReplace || input.BinarySHA256 != published)) ||
-		(!input.ReplaceBuild && (!canInstall || input.BinarySHA256 != "")) {
+		(!input.ReplaceBuild && (!canInstall || input.BinarySHA256 != published)) {
 		fail(http.StatusConflict, "Release changed or automatic update unavailable; check again")
 		return
 	}
@@ -395,7 +467,10 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	args := []string{"--no-block", "--unit=m-ui-panel-update", "--property=Type=oneshot",
 		"--property=RemainAfterExit=yes", "--property=TimeoutStartSec=10min", "--property=UMask=0077"}
-	if input.ReplaceBuild {
+	if input.JobID != "" {
+		args = append(args, "--description="+panelUpdateDescription+input.JobID)
+	}
+	if input.ReplaceBuild || published != "" {
 		if published == "" {
 			published = "legacy"
 		}

@@ -153,3 +153,17 @@ func TestPanelBuildComparesRunningBinaryBytes(t *testing.T) {
 		t.Fatalf("empty: %q %q", state, pub)
 	}
 }
+
+func TestPanelUpdateJobIdentityRejectsStaleOrUntrustedDescriptions(t *testing.T) {
+	id := strings.Repeat("a", 32)
+	for _, tc := range []struct{ text, want string }{
+		{"Description=" + panelUpdateDescription + id + "\nActiveState=active\n", id},
+		{"Description=" + panelUpdateDescription + id + "tail\n", ""},
+		{"Description=external service " + id + "\n", ""},
+		{"Description=" + panelUpdateDescription + strings.Repeat("g", 32) + "\n", ""},
+	} {
+		if got := panelUpdateJobIdentity(tc.text); got != tc.want {
+			t.Fatalf("got %q expected %q", got, tc.want)
+		}
+	}
+}
