@@ -116,6 +116,15 @@ fi
 
 [[ "$(uname -s)" == "Linux" ]] || die "this installer only supports Linux"
 [[ ${EUID} -eq 0 ]] || die "run this installer as root"
+# A container may contain systemctl without a running systemd instance.
+# Reject that environment before downloading or changing any installation.
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]] && [[ "$(cat /proc/1/comm 2>/dev/null)" == systemd ]]; then
+    INIT_SYSTEM=systemd
+elif command -v rc-service >/dev/null 2>&1 && [[ -d /run/openrc ]]; then
+    INIT_SYSTEM=openrc
+else
+    die "a running systemd or OpenRC init system is required (including inside LXC)"
+fi
 
 detect_arch() {
     case "$(uname -m)" in
@@ -474,7 +483,7 @@ download_mui() {
     chmod 0755 "$destination"
     local reported_version
     reported_version="$("$destination" version 2>/dev/null)" || die "downloaded m-ui binary could not run on this machine"
-    [[ -n "$reported_version" ]] || die "downloaded m-ui binary did not report a version"
+    [[ "$reported_version" == "$tag" ]] || die "downloaded m-ui binary version does not match release ${tag}"
 }
 
 download_mihomo() {
@@ -513,7 +522,7 @@ install_repo_file() {
     local name="$1" destination="$2" mode="$3" local_file
     local_file="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/${name}"
     if [[ -n "${MUI_BINARY_PATH:-}" && -f "$local_file" ]]; then install -m "$mode" "$local_file" "$destination"
-    else curl -fsSL --retry 3 "$(github_url "${RAW_BASE}/${name}")" -o "$destination"; chmod "$mode" "$destination"
+    else curl -fsSL --retry 3 "$(github_url "${RAW_BASE}/${name}")" -o "$destination" || return 1; chmod "$mode" "$destination" || return 1
     fi
 }
 
@@ -571,24 +580,67 @@ backup_data_dir() {
 }
 
 install_service() {
-    if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
-        install_repo_file deploy/m-ui.service "$SYSTEMD_UNIT" 0644
-        if [[ "$INSTALL_DIR" != "/usr/local/m-ui" ]]; then sed -i "s#/usr/local/m-ui#${INSTALL_DIR//\#/\\#}#g" "$SYSTEMD_UNIT"; fi
-        systemctl daemon-reload
-        systemctl enable m-ui >/dev/null
-        systemctl restart m-ui
-        sleep 1
-        systemctl is-active --quiet m-ui || { systemctl status m-ui --no-pager || true; die "m-ui service failed to start"; }
+    # Explicit checks are required: this function is invoked in a conditional,
+    # where Bash disables errexit even inside nested functions.
+    if [[ "$INIT_SYSTEM" == systemd ]]; then
+        install -m 0644 "$TEMP_DIR/m-ui.service" "$SYSTEMD_UNIT" || return 1
+        systemctl daemon-reload || return 1
+        systemctl enable m-ui >/dev/null || return 1
+        systemctl restart m-ui >/dev/null || return 1
         echo systemd
-    elif command -v rc-service >/dev/null 2>&1; then
-        install_repo_file deploy/m-ui.openrc "$OPENRC_UNIT" 0755
-        if [[ "$INSTALL_DIR" != "/usr/local/m-ui" ]]; then sed -i "s#/usr/local/m-ui#${INSTALL_DIR//\#/\\#}#g" "$OPENRC_UNIT"; fi
-        rc-update add m-ui default >/dev/null 2>&1 || true
-        rc-service m-ui restart
+    elif [[ "$INIT_SYSTEM" == openrc ]]; then
+        install -m 0755 "$TEMP_DIR/m-ui.openrc" "$OPENRC_UNIT" || return 1
+        rc-update add m-ui default >/dev/null || return 1
+        rc-service m-ui restart >/dev/null || return 1
         echo openrc
     else
-        die "neither systemd nor OpenRC was found"
+        return 1
     fi
+}
+
+panel_service_active() {
+    if [[ "$INIT_SYSTEM" == systemd ]]; then
+        systemctl is-active --quiet m-ui
+    else
+        rc-service m-ui status >/dev/null 2>&1
+    fi
+}
+
+# Check the actual login endpoint rather than trusting a successful restart.
+# Do not follow redirects, use ambient proxies or send credentials.
+verify_panel_ready() {
+    local host="$1" port="$2" path="$3" tls="$4" scheme=http code attempt
+    local body="$TEMP_DIR/panel-ready.html"
+    [[ "$port" =~ ^[0-9]{1,5}$ ]] && ((10#$port >= 1 && 10#$port <= 65535)) || return 1
+    [[ "$path" =~ ^/[A-Za-z0-9._~/-]*$ && "$path" == */ ]] || return 1
+    case "$host" in
+        ''|0.0.0.0) host=127.0.0.1 ;;
+        ::) host='[::1]' ;;
+        *:*) host="[$host]" ;;
+    esac
+    local args=(--silent --show-error --noproxy '*' --connect-timeout 1 --max-time 2 --max-filesize 1048576)
+    if [[ "$tls" == enabled ]]; then
+        scheme=https
+        # Local readiness only; a trusted certificate or hostname is not
+        # required to test the TLS listener (e.g. private/self-signed TLS).
+        args+=(--insecure)
+    elif [[ "$tls" != disabled ]]; then
+        return 1
+    fi
+    for ((attempt=0; attempt<15; attempt++)); do
+        if panel_service_active; then
+            if code="$(curl "${args[@]}" --output "$body" --write-out '%{http_code}' "${scheme}://${host}:${port}${path}login" 2>/dev/null)" &&
+                [[ "$code" == 200 ]] &&
+                grep -Fq 'id="login-form"' "$body" &&
+                grep -Fq 'id="username"' "$body" &&
+                grep -Fq 'id="password"' "$body" &&
+                panel_service_active; then
+                return 0
+            fi
+        fi
+        sleep 1
+    done
+    return 1
 }
 
 install_dependencies
@@ -637,6 +689,20 @@ chmod 0700 "$DATA_DIR"
 download_mui "${TEMP_DIR}/m-ui"
 download_mihomo "${TEMP_DIR}/mihomo"
 
+# Download and stage the service and manager before interrupting the live panel.
+install_repo_file scripts/m-ui.sh "$TEMP_DIR/m-ui.sh" 0755 || die "could not download manager"
+bash -n "$TEMP_DIR/m-ui.sh" || die "manager syntax check failed"
+if [[ "$INIT_SYSTEM" == systemd ]]; then
+    install_repo_file deploy/m-ui.service "$TEMP_DIR/m-ui.service" 0644 || die "could not download systemd unit"
+    staged_unit="$TEMP_DIR/m-ui.service"
+else
+    install_repo_file deploy/m-ui.openrc "$TEMP_DIR/m-ui.openrc" 0755 || die "could not download OpenRC unit"
+    staged_unit="$TEMP_DIR/m-ui.openrc"
+fi
+if [[ "$INSTALL_DIR" != "/usr/local/m-ui" ]]; then
+    sed -i "s#/usr/local/m-ui#$INSTALL_DIR#g" "$staged_unit" "$TEMP_DIR/m-ui.sh"
+fi
+
 if command -v systemctl >/dev/null 2>&1; then systemctl stop m-ui >/dev/null 2>&1 || true
 elif command -v rc-service >/dev/null 2>&1; then rc-service m-ui stop >/dev/null 2>&1 || true
 fi
@@ -675,8 +741,7 @@ if [[ $new_install -eq 1 || ${#configure_args[@]} -gt 3 ]]; then
     }
 fi
 
-install_repo_file scripts/m-ui.sh "${INSTALL_DIR}/m-ui.sh" 0755
-if [[ "$INSTALL_DIR" != "/usr/local/m-ui" ]]; then sed -i "s#/usr/local/m-ui#${INSTALL_DIR//\#/\\#}#g" "${INSTALL_DIR}/m-ui.sh"; fi
+install -m 0755 "$TEMP_DIR/m-ui.sh" "${INSTALL_DIR}/m-ui.sh"
 ln -sfn "${INSTALL_DIR}/m-ui.sh" "$MANAGER_PATH"
 chown -R root:root "$INSTALL_DIR"
 chmod 0700 "$DATA_DIR"
@@ -702,20 +767,41 @@ if [[ $new_install -eq 1 || -n "$SSL_MODE" ]]; then
 fi
 
 settings="$($BIN_PATH settings --data-dir "$DATA_DIR")"
+current_listen="$(printf '%s\n' "$settings" | sed -n 's/^listen-ip: //p')"
 current_port="$(printf '%s\n' "$settings" | sed -n 's/^port: //p')"
 current_path="$(printf '%s\n' "$settings" | sed -n 's/^path: //p')"
 current_user="$(printf '%s\n' "$settings" | sed -n 's/^username: //p')"
 current_domain="$(printf '%s\n' "$settings" | sed -n 's/^domain: //p')"
 current_tls="$(printf '%s\n' "$settings" | sed -n 's/^tls: //p')"
-server_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"; server_ip="${server_ip:-SERVER_IP}"
-access_scheme=http; access_host="$server_ip"
+server_ip="$(hostname -I 2>/dev/null | awk '{print $1}')" || server_ip=""
+server_ip="${server_ip:-SERVER_IP}"
+access_scheme=http
+case "$current_listen" in
+    ''|0.0.0.0|::) access_host="$server_ip" ;;
+    *) access_host="$current_listen" ;;
+esac
+[[ "$access_host" == *:* ]] && access_host="[$access_host]"
 if [[ "$current_tls" == enabled ]]; then
     access_scheme=https
     [[ -n "$current_domain" ]] && access_host="$current_domain"
 fi
 
+# The previous systemd status alone could report a successful install while
+# the listener was still down. Report a failure and retain diagnostics/backups.
+if ! verify_panel_ready "$current_listen" "$current_port" "$current_path" "$current_tls"; then
+    warn "m-ui login endpoint did not become ready; installation is NOT verified"
+    [[ -n "$BACKUP_PATH" ]] && warn "Data snapshot: $BACKUP_PATH"
+    if [[ "$INIT_SYSTEM" == systemd ]]; then
+        warn "Inspect: systemctl status m-ui; journalctl -u m-ui -n 100 --no-pager"
+    else
+        warn "Inspect: rc-service m-ui status; /var/log/m-ui.log"
+    fi
+    # Keep generated credentials recoverable after a failed first installation.
+    echo "Use m-ui settings to inspect the configured panel; reset credentials if needed."
+    die "panel readiness check failed"
+fi
 echo
-info "m-ui installation completed (${init_system})"
+info "m-ui installation completed (${init_system}); local login page verified"
 echo -e "${green}Access URL:${plain} ${access_scheme}://${access_host}:${current_port}${current_path}"
 echo -e "${green}Username:${plain}   ${current_user}"
 if [[ $new_install -eq 1 || $PASSWORD_SET -eq 1 ]]; then echo -e "${green}Password:${plain}   ${PASSWORD}"
