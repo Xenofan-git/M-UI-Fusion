@@ -1,0 +1,46 @@
+name: Native AMD64 installer smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - install.sh
+      - tests/**
+      - .github/workflows/installer-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ubuntu-amd64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer readiness regressions
+        run: bash -n install.sh && python3 tests/installer-readiness.py && node tests/panel-update-api.cjs
+      - name: Install, update and remove real stable binaries
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(uname -m)" = x86_64
+          test ! -e /usr/local/m-ui
+          log="$(mktemp -d)"
+          cleanup() {
+            if [[ -d /usr/local/m-ui ]]; then sudo bash install.sh --remove >"$log/cleanup" 2>&1 || true; fi
+            rm -rf "$log"
+          }
+          trap cleanup EXIT
+          sudo bash install.sh --version v1.0.0 --no-ssl >"$log/install" 2>&1
+          grep -Fq 'local login page verified' "$log/install"
+          grep -Fq 'Assigned IPv4 login check: PASS' "$log/install"
+          sudo systemctl is-active --quiet m-ui
+          sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$log/before"
+          sudo bash install.sh --version v1.0.0 --update --no-ssl >"$log/update" 2>&1
+          grep -Fq 'local login page verified' "$log/update"
+          sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$log/after"
+          cmp "$log/before" "$log/after"
+          sudo bash install.sh --remove >"$log/remove" 2>&1
+          test ! -e /usr/local/m-ui/m-ui
+          test ! -e /usr/local/m-ui/mihomo
+          sudo test -f /usr/local/m-ui/data/state.json
+          ! systemctl is-active --quiet m-ui
+          echo "PASS: real AMD64 installation, assigned IPv4 readiness, update preserves settings, removal retains data"
