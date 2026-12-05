@@ -100,24 +100,78 @@ bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)
 
 ## Установка в Linux
 
-Для Linux с systemd или OpenRC выполните ту же команду:
+### Требования и поддерживаемые системы
 
-```bash
-bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
-```
+- Linux с работающим systemd или OpenRC, доступом к GitHub и репозиториям пакетов; запуск от root либо через sudo.
+- Debian/Ubuntu, VPS, обычные ПК и ARM-платы, виртуальные машины, непривилегированные LXC-контейнеры Proxmox.
+- Полный цикл проверен на Debian и Ubuntu (AMD64/ARM64), в том числе в Proxmox VE 9.3.1 ARM64. Для обычных HTTP/SOCKS5/Mixed-входов не нужен привилегированный контейнер, nesting или TUN; для TUN и прозрачной маршрутизации могут понадобиться дополнительные разрешения.
+- Релизные архивы Linux: amd64, arm64, 386, armv5, armv6, armv7, s390x. Отдельно доступен Windows AMD64 ZIP (Linux-установщик для Windows не предназначен).
 
-Установщик выбирает свободный пятизначный порт панели и генерирует путь панели из 16 символов, имя пользователя из 14 символов и пароль из 16 символов. Адрес и учётные данные выводятся один раз в конце установки. Можно явно указать порт. Для привязки только к локальному интерфейсу дополнительно задайте `--listen-ip SERVER_LOCAL_IP`, заменив переменную реальным адресом интерфейса:
+### Установка пошагово
 
-```bash
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0 --no-ssl \
-  --port 34567
-```
+1. Подключитесь по SSH к целевому серверу или откройте консоль своего LXC. Запустите команду быстрой установки выше. На минимальном Debian/Ubuntu она установит отсутствующие curl и CA-сертификаты, затем установщик сам установит остальные необходимые зависимости.
+2. Установщик определит архитектуру, проверит систему инициализации, свободное место и наличие существующей установки. Скачает релизный архив, сверит SHA256SUMS, установит M-UI Fusion и Mihomo.
+3. При чистой установке автоматически выбирается свободный пятизначный порт, создаются случайные путь панели (16 символов), логин (14 символов) и пароль (16 символов).
+4. Выберите вариант TLS: сертификат Let's Encrypt для домена, краткосрочный сертификат для IP, собственные сертификат и ключ или пропуск (4, по умолчанию). Для публичного HTTPS заранее настройте DNS/маршрутизацию и разрешите необходимые порты. Не открывайте HTTP-панель в интернет.
+5. Установщик создаст системную службу, включит автозапуск, проверит ответ страницы авторизации и, при стандартной привязке, назначенный IPv4-адрес. Успех сообщается только после проверки готовности панели.
+6. Сохраните итоговый блок: версия панели и ядра, архитектура, среда, состояние службы, IP, порт, URL с полным путём, логин, пароль новой установки, состояние TLS и результаты проверок. Используйте именно выданный URL; пароль не публикуйте.
 
-m-ui устанавливается в `/usr/local/m-ui`, данные хранятся в `/usr/local/m-ui/data`. Установщик также скачивает ядро Mihomo для текущей архитектуры; уже установленное ядро сохраняется, если не указан `--update-mihomo`.
+### Установка с собственными параметрами
 
-`m-ui update` обновляет m-ui с сохранением всех настроек. Перед обновлением создаётся снимок каталога данных в `data/backups/`; хранятся три последних снимка.
+Если нужно указать порт или режим доступа, скачайте установщик отдельным файлом в защищённый временный каталог. Команды ниже выполняются в Bash на целевом Linux; от root уберите sudo. Для минимальной системы без curl используйте быструю команду выше или предварительно установите curl и ca-certificates через пакетный менеджер.
 
-В релизах есть `m-ui-linux-<architecture>.tar.gz` для `386`, `amd64`, `arm64`, `armv5`, `armv6`, `armv7` и `s390x`, а также `m-ui-windows-amd64.zip`.
+~~~bash
+workdir=$(mktemp -d)
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
+  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/install.sh \
+  -o "$workdir/install.sh" &&
+bash -n "$workdir/install.sh" &&
+sudo bash "$workdir/install.sh" --version v1.0.0 --port 34567 --access lan --no-ssl
+~~~
+
+Порт 34567 — пример. Параметр --access lan привязывает панель к 0.0.0.0 (по умолчанию при новой установке), --access local — к 127.0.0.1. Можно явно указать --listen-ip с назначенным IP. --no-ssl пропускает настройку TLS; для публичного доступа используйте HTTPS. Для доступа через Tailscale или другую VPN необходим действующий маршрут до панели. При привязке к loopback используйте SSH-туннель. Установщик не отключает firewall и не создаёт маршруты VPN.
+
+### Обновление, переустановка и деинсталляция
+
+Повторный запуск команды быстрой установки обнаруживает существующую панель, даже если остались только её данные, и показывает меню:
+
+| Пункт | Действие | Что происходит |
+|---|---|---|
+| 1 | Обновить | Замена панели с сохранением данных, авторизации, адреса и настроек; существующее ядро Mihomo сохраняется по умолчанию. |
+| 2 | Переустановить | Новая конфигурация и учётные данные, прежний каталог данных сохраняется отдельно в data.before-reinstall.*. |
+| 3 | Удалить | Останавливает и отключает службу, удаляет её файл, бинарники M-UI и комплектного Mihomo, менеджер и его ссылку. Данные и резервные копии остаются. |
+| 0 / Enter | Отмена | Ничего не меняет. |
+
+Для неинтерактивного запуска используйте один явный параметр действия. После скачивания скрипта в предыдущем разделе можно выполнить одну из команд (не все подряд):
+
+~~~bash
+sudo bash "$workdir/install.sh" --version v1.0.0 --update
+sudo bash "$workdir/install.sh" --version v1.0.0 --reinstall
+sudo bash "$workdir/install.sh" --version v1.0.0 --remove
+~~~
+
+При обновлении установщик сохраняет настройки, создаёт проверенный снимок конфигурации в /usr/local/m-ui/data/backups/ (по умолчанию три последних), проверяет готовность панели и выполняет откат при обнаруженной ошибке. Рекомендуется заранее экспортировать резервную копию панели и сохранить внешние TLS-ключи отдельно. Не используйте --no-backup без необходимости.
+
+**Обновление через интерфейс:** нажмите «Обновить панель». Новая сборка определяется по SHA-256, даже если номер релиза не изменился. Если сборка уже актуальна, повторная установка не требуется. Для старых сборок без этого механизма выполните однократное обновление официальным установщиком из файлов релиза. Не скачивайте установщик из старого снимка тега v1.0.0: опубликованные файлы могут быть новее тега.
+
+**Удаление с сохранением данных:** рекомендуемый способ — пункт 3 установщика или --remove. Каталог /usr/local/m-ui/data не удаляется. Чтобы вернуть панель с прежними настройками, повторно скачайте официальный установщик и выполните --update. Другие службы, системные зависимости, VPN и внешние сертификаты не удаляются.
+
+**Полная деинсталляция с удалением данных:** пока установлен менеджер, выполните sudo m-ui uninstall (или пункт 13 меню sudo m-ui). Подтвердите удаление, затем отдельно подтвердите удаление данных только если они больше не нужны. Ответ N на второй запрос сохраняет данные. Удаление данных необратимо без отдельной резервной копии. Этот пункт относится к стандартной установке /usr/local/m-ui, а не Docker. Для удаления с сохранением конфигурации предпочтителен проверяющий результат --remove.
+
+### Проверка и управление
+
+~~~bash
+sudo m-ui
+sudo m-ui status
+sudo m-ui logs
+sudo /usr/local/m-ui/m-ui version
+sudo systemctl is-active m-ui
+sudo systemctl is-enabled m-ui
+~~~
+
+Последние две команды — для systemd; для OpenRC используйте rc-service m-ui status и rc-update show. После удаления служба должна быть неактивна, а бинарники отсутствовать. При сохранении данных проверьте наличие /usr/local/m-ui/data/state.json. После установки откройте выданный URL с другого устройства разрешённой сети и проверьте авторизацию. Локальная проверка не гарантирует доступ через внешний firewall, NAT или DNS.
+
+Подробные инструкции: [установка, обновление и восстановление](docs/INSTALL.ru.md) · [релиз v1.0.0](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.0) · [контрольные суммы архивов](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/SHA256SUMS) · [контрольные суммы бинарников Linux](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/BINARY-SHA256SUMS).
 
 ## Docker
 
@@ -138,7 +192,7 @@ docker compose logs m-ui
 При первой интерактивной установке можно выбрать сертификат Let's Encrypt для домена, краткосрочный сертификат Let's Encrypt для IPv4, существующую пару сертификат/ключ или пропустить TLS. После установки выполните:
 
 ```bash
-m-ui ssl
+sudo m-ui ssl
 ```
 
 В меню можно выпустить сертификаты для домена и IP, получить сертификат для домена и wildcard через Cloudflare DNS API, если порт 80 недоступен, а также продлить, отозвать, посмотреть и применить существующий сертификат. Если файл сертификата содержит только конечный сертификат, m-ui сам дополняет цепочку: клиенты вроде Mihomo Party и FlClash такие сертификаты отклоняют.
@@ -339,24 +393,78 @@ For complete documentation, visit the [m-ui Wiki](https://github.com/RomanovCaes
 
 ## Linux installation
 
-On Linux with systemd or OpenRC, run the same command:
+### Requirements and supported systems
 
-```bash
-bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
-```
+- Linux with running systemd or OpenRC, package repositories and GitHub access, and root or authorized sudo access.
+- Debian/Ubuntu, VPS, PCs and ARM boards, VMs, and unprivileged Proxmox LXC containers.
+- Lifecycle tested on Debian and Ubuntu AMD64/ARM64, including Proxmox VE 9.3.1 ARM64. Ordinary HTTP/SOCKS5/Mixed listeners do not require privileged containers, nesting or TUN; transparent routing and TUN may require additional permissions.
+- Linux release archives: amd64, arm64, 386, armv5, armv6, armv7, s390x. A separate Windows AMD64 ZIP is available (the Linux installer is not for Windows).
 
-The installer picks an unused five-digit panel port and generates a 16-character panel path, a 14-character username, and a 16-character password. It prints the access URL and credentials once at the end. You can set a fixed port; optionally add `--listen-ip SERVER_LOCAL_IP` after replacing the placeholder with an address assigned to your server:
+### Step-by-step installation
 
-```bash
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0 --no-ssl \
-  --port 34567
-```
+1. Connect via SSH or open the target LXC console. Run the quick-install command above. On minimal Debian/Ubuntu it installs curl and CA certificates if needed; the installer handles remaining missing dependencies.
+2. The installer detects architecture, checks the init system, disk headroom and existing installation, downloads the release archive, verifies SHA256SUMS, and installs M-UI Fusion and Mihomo.
+3. A fresh installation generates an unused five-digit port, a random 16-character panel path, 14-character username and 16-character password.
+4. Choose TLS: Let's Encrypt domain certificate, short-lived IP certificate, existing certificate/key, or skip (option 4, default). Public HTTPS needs suitable DNS, routing and permitted ports. Never expose the HTTP panel publicly.
+5. The installer registers the service, enables autostart, and checks the login page and, with the default binding, its assigned IPv4 address. It reports success only after readiness checks.
+6. Save the final summary: panel/core version, architecture, environment, service state, IP, port, full access URL, username, new-install password, TLS and check results. Use the complete URL and keep credentials private.
 
-m-ui is installed under `/usr/local/m-ui`, with its data in `/usr/local/m-ui/data`. The installer also downloads a Mihomo core for the current architecture; an existing core is kept unless you pass `--update-mihomo`.
+### Installation with custom options
 
-`m-ui update` upgrades m-ui and keeps all settings. Before updating, it snapshots the data directory into `data/backups/` and keeps the newest 3 snapshots.
+Download the official release installer into a private temporary directory when using a fixed port or access mode. Run these Bash commands on the target Linux host; omit sudo when already root. On a minimal system without curl, use the quick command above or install curl and ca-certificates first.
 
-Releases contain `m-ui-linux-<architecture>.tar.gz` for `386`, `amd64`, `arm64`, `armv5`, `armv6`, `armv7`, and `s390x`, plus `m-ui-windows-amd64.zip`.
+~~~bash
+workdir=$(mktemp -d)
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
+  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/install.sh \
+  -o "$workdir/install.sh" &&
+bash -n "$workdir/install.sh" &&
+sudo bash "$workdir/install.sh" --version v1.0.0 --port 34567 --access lan --no-ssl
+~~~
+
+Port 34567 is an example. --access lan binds to 0.0.0.0 (the fresh-install default); --access local binds to 127.0.0.1. --listen-ip selects an assigned address. --no-ssl skips TLS setup; use HTTPS for public access. Tailscale or other VPN access requires a valid route to the panel. Use SSH forwarding for loopback. The installer does not disable firewalls or create VPN routes.
+
+### Update, reinstall and uninstall
+
+Re-running the quick-install command detects an existing installation, including retained data, and opens this menu:
+
+| Option | Action | Result |
+|---|---|---|
+| 1 | Update | Replaces the panel while retaining data, credentials, address and settings; the existing Mihomo core is kept by default. |
+| 2 | Clean reinstall | Creates new settings and credentials; the previous data directory is retained under data.before-reinstall.*. |
+| 3 | Remove | Stops and disables the service, removes its unit, panel and bundled Mihomo binaries, manager and link; retains data and backups. |
+| 0 / Enter | Cancel | No changes. |
+
+For noninteractive operation pass one explicit action. After downloading the script above, run **one** of these commands, not all in sequence:
+
+~~~bash
+sudo bash "$workdir/install.sh" --version v1.0.0 --update
+sudo bash "$workdir/install.sh" --version v1.0.0 --reinstall
+sudo bash "$workdir/install.sh" --version v1.0.0 --remove
+~~~
+
+Updates preserve settings, create a verified configuration snapshot in /usr/local/m-ui/data/backups/ (three retained by default), verify readiness and roll back on detected failure. Export a separate backup and save external TLS keys before updating. Avoid --no-backup unless necessary.
+
+**Web update:** click Update panel. The new updater compares SHA-256 even when the release number stays the same. An identical build is not offered again. Older builds need one update using the official release installer. Do not fetch an installer from an older source snapshot of the v1.0.0 tag: published release assets may be newer.
+
+**Uninstall while retaining data:** option 3 or --remove is recommended. /usr/local/m-ui/data remains. To restore the panel with previous settings, download the official installer again and use --update. Other services, system packages, VPNs and external certificates are not removed.
+
+**Full uninstall including data:** while the manager remains installed, use sudo m-ui uninstall (or option 13 in sudo m-ui). Confirm removal, then separately confirm deleting the data only if it is no longer needed. Answer N to retain it. Deleting data is irreversible without a separate backup. This applies to the standard /usr/local/m-ui installation, not Docker. Prefer the verified --remove path when retaining data.
+
+### Verification and management
+
+~~~bash
+sudo m-ui
+sudo m-ui status
+sudo m-ui logs
+sudo /usr/local/m-ui/m-ui version
+sudo systemctl is-active m-ui
+sudo systemctl is-enabled m-ui
+~~~
+
+The last two commands are for systemd; on OpenRC use rc-service m-ui status and rc-update show. After removal the service must be inactive and binaries absent. When retaining data, verify /usr/local/m-ui/data/state.json remains. After installation, open the reported URL from another authorized device and check authentication. Local readiness does not guarantee external firewall, NAT or DNS reachability.
+
+[Full installation and recovery guide](docs/INSTALL.en.md) · [Release v1.0.0](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.0) · [Archive checksums](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/SHA256SUMS) · [Linux binary checksums](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/BINARY-SHA256SUMS).
 
 ## Docker
 
@@ -377,7 +485,7 @@ If `MUI_PASSWORD` and `MUI_PATH` are empty, the first start generates them and p
 The first interactive installation offers a Let's Encrypt domain certificate, a short-lived Let's Encrypt IPv4 certificate, an existing certificate pair, or skipping TLS. After installation, run:
 
 ```bash
-m-ui ssl
+sudo m-ui ssl
 ```
 
 The menu can issue domain and IP certificates, use the Cloudflare DNS API for domain and wildcard certificates when port 80 is unavailable, renew, revoke, list, and apply an existing certificate pair. m-ui completes certificate files that contain only the leaf certificate, because clients such as Mihomo Party and FlClash reject them.
