@@ -22,6 +22,7 @@ VERSION="latest"; MIHOMO_VERSION="latest"; UPDATE_ONLY=0; UPDATE_MIHOMO=0; SKIP_
 PORT_SET=0; PATH_SET=0; USERNAME_SET=0; PASSWORD_SET=0; LISTEN_SET=0
 SSL_MODE=""; SSL_DOMAIN=""; SSL_IP=""; SSL_CERT=""; SSL_KEY=""; NO_SSL=0; SSL_MENU=0
 NO_BACKUP=0; BACKUP_KEEP=3; BACKUP_PATH=""
+ACTION=""; CLEAN_BACKUP=""; TRANSACTION=0; OLD_RUNNING=0; OLD_ENABLED=0; HAD_DATA=0
 TEMP_DIR=""
 
 info() { echo -e "${green}[m-ui]${plain} $*"; }
@@ -43,6 +44,10 @@ Options:
   --listen-ip IP          Panel listen IP (default: 0.0.0.0)
   --version TAG           Install a Fusion release tag, for example v1.0.0
   --update                Update m-ui and preserve all existing data/settings
+  --reinstall             Clean installation, retaining the previous data directory
+  --remove                Remove the bundled binaries/service, retaining data
+  --cancel                Cancel without changing the installation
+  --access lan|local      All IPv4 interfaces (LAN/VPN) or loopback only
   --mihomo-version TAG    Install a specific Mihomo release
   --update-mihomo         Replace an existing Mihomo core
   --skip-mihomo           Do not install Mihomo when it is missing
@@ -78,7 +83,13 @@ while [[ $# -gt 0 ]]; do
         --version=*) VERSION="${1#*=}"; shift ;;
         --mihomo-version) [[ $# -ge 2 ]] || die "--mihomo-version requires a value"; MIHOMO_VERSION="$2"; shift 2 ;;
         --mihomo-version=*) MIHOMO_VERSION="${1#*=}"; shift ;;
-        --update) UPDATE_ONLY=1; shift ;;
+        --update) [[ -z "$ACTION" ]] || die "choose one action"; ACTION=update; UPDATE_ONLY=1; shift ;;
+        --reinstall) [[ -z "$ACTION" ]] || die "choose one action"; ACTION=reinstall; shift ;;
+        --remove) [[ -z "$ACTION" ]] || die "choose one action"; ACTION=remove; shift ;;
+        --cancel) exit 0 ;;
+        --access) [[ $# -ge 2 ]] || die "--access requires lan or local"
+            case "$2" in lan) LISTEN_IP=0.0.0.0 ;; local) LISTEN_IP=127.0.0.1 ;; *) die "--access requires lan or local" ;; esac
+            LISTEN_SET=1; shift 2 ;;
         --update-mihomo) UPDATE_MIHOMO=1; shift ;;
         --skip-mihomo) SKIP_MIHOMO=1; shift ;;
         --ssl-domain) [[ $# -ge 2 ]] || die "--ssl-domain requires a value"; SSL_DOMAIN="$2"; SSL_MODE=domain; shift 2 ;;
@@ -147,33 +158,45 @@ source_os_release() {
     fi
 }
 
+missing_dependencies() {
+    local cmd
+    for cmd in curl openssl tar gzip socat sha256sum awk sed grep find install mktemp hostname ss ip flock; do
+        command -v "$cmd" >/dev/null 2>&1 || printf '%s\n' "$cmd"
+    done
+    command -v cron >/dev/null 2>&1 || command -v crond >/dev/null 2>&1 || echo cron
+    if [[ ! -s /etc/ssl/certs/ca-certificates.crt && ! -s /etc/pki/tls/certs/ca-bundle.crt && ! -s /etc/ssl/cert.pem ]]; then
+        echo ca-certificates
+    fi
+}
+
 install_dependencies() {
-    local missing=0
-    for command in curl openssl tar gzip socat; do command -v "$command" >/dev/null 2>&1 || missing=1; done
-    command -v cron >/dev/null 2>&1 || command -v crond >/dev/null 2>&1 || missing=1
-    [[ $missing -eq 0 ]] && return
+    local missing
+    missing="$(missing_dependencies)"
+    [[ -z "$missing" ]] && return 0
     source_os_release
-    info "Installing required packages..."
+    info "Installing required packages: $(printf '%s' "$missing" | tr '\n' ' ')"
     case "${ID:-unknown}" in
         ubuntu|debian|armbian|linuxmint)
-            apt-get update -y
-            DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl openssl tar gzip socat cron tzdata
+            apt-get update -y || die "package index update failed"
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl openssl tar gzip socat cron tzdata coreutils findutils grep sed mawk hostname iproute2 util-linux || die "dependency installation failed"
             ;;
         fedora|rhel|centos|almalinux|rocky|ol|amzn)
             local pm=dnf; command -v dnf >/dev/null 2>&1 || pm=yum
-            "$pm" install -y ca-certificates curl openssl tar gzip socat cronie tzdata
+            "$pm" install -y ca-certificates curl openssl tar gzip socat cronie tzdata coreutils findutils grep sed gawk hostname iproute util-linux || die "dependency installation failed"
             ;;
         arch|manjaro|parch)
-            pacman -Sy --noconfirm ca-certificates curl openssl tar gzip socat cronie tzdata
+            pacman -S --needed --noconfirm ca-certificates curl openssl tar gzip socat cronie tzdata coreutils findutils grep sed gawk inetutils iproute2 util-linux || die "dependency installation failed"
             ;;
         alpine)
-            apk add --no-cache ca-certificates curl openssl tar gzip socat dcron tzdata
+            apk add --no-cache ca-certificates curl openssl tar gzip socat dcron tzdata coreutils findutils grep sed gawk iproute2 util-linux || die "dependency installation failed"
             ;;
         opensuse*|sles)
-            zypper --non-interactive install ca-certificates curl openssl tar gzip socat cron timezone
+            zypper --non-interactive install ca-certificates curl openssl tar gzip socat cron timezone coreutils findutils grep sed gawk hostname iproute2 util-linux || die "dependency installation failed"
             ;;
-        *) die "unsupported distribution; install curl, openssl, tar and gzip, then retry" ;;
+        *) die "unsupported distribution; missing dependencies: $missing" ;;
     esac
+    missing="$(missing_dependencies)"
+    [[ -z "$missing" ]] || die "dependencies still missing: $missing"
 }
 
 random_alnum() {
@@ -516,6 +539,7 @@ download_mihomo() {
     info "Downloading Mihomo for ${ARCH}..."
     curl -fL --retry 3 --connect-timeout 10 "$(github_url "$url")" | gzip -dc > "$destination"
     chmod 0755 "$destination"
+    "$destination" -v >/dev/null 2>&1 || die "downloaded Mihomo binary cannot run on this machine"
 }
 
 install_repo_file() {
@@ -643,11 +667,177 @@ verify_panel_ready() {
     return 1
 }
 
+
+# Only manage the canonical installation; do not remove another service that
+# happens to be called m-ui or a symlink pointing to an unrelated location.
+check_installation_scope() {
+    [[ "$INSTALL_DIR" == "$(realpath -m "$INSTALL_DIR")" && "$INSTALL_DIR" != / ]] || die "unsafe installation path"
+    [[ ! -L "$INSTALL_DIR" && ! -L "$DATA_DIR" ]] || die "installation/data symlink requires manual management"
+    if [[ -e "$MANAGER_PATH" || -L "$MANAGER_PATH" ]]; then
+        [[ -L "$MANAGER_PATH" && "$(readlink -f "$MANAGER_PATH")" == "$INSTALL_DIR/m-ui.sh" ]] || die "existing m-ui command is not managed by this installer"
+    fi
+    if [[ "$INIT_SYSTEM" == systemd ]]; then
+        local exec_line
+        exec_line="$(systemctl show m-ui.service -p ExecStart --value)" || die "cannot inspect existing service"
+        if [[ -n "$exec_line" && "$exec_line" != *"path=$BIN_PATH ;"* ]]; then
+            die "existing m-ui service has a different executable; refusing changes"
+        fi
+    fi
+}
+
+select_install_action() {
+    local existing=0 choice version
+    [[ -e "$BIN_PATH" || -e "$CORE_PATH" || -e "$DATA_DIR" || -e "$SYSTEMD_UNIT" || -e "$OPENRC_UNIT" || -L "$MANAGER_PATH" ]] && existing=1
+    [[ "$SSL_MENU" -eq 0 ]] || return 0
+    if [[ -z "$ACTION" && "$existing" -eq 1 ]]; then
+        version=unknown
+        if [[ -x "$BIN_PATH" ]]; then version="$("$BIN_PATH" version 2>/dev/null)" || version=unreadable; fi
+        printf '\nM-UI Fusion: existing installation detected (%s)\n' "$version"
+        printf '%s\n' '  1. Update / Обновить (keep settings)' '  2. Clean reinstall / Переустановить (save old data)' '  3. Remove / Удалить (keep data)' '  0. Cancel / Отмена'
+        [[ -t 0 ]] || die "existing installation: specify --update, --reinstall or --remove explicitly"
+        read -rp "Select [0]: " choice || choice=0
+        case "${choice:-0}" in
+            1) ACTION=update; UPDATE_ONLY=1 ;;
+            2) ACTION=reinstall ;;
+            3) ACTION=remove ;;
+            0) exit 0 ;;
+            *) die "invalid choice" ;;
+        esac
+    fi
+    [[ -n "$ACTION" ]] || ACTION=install
+    if [[ "$ACTION" == reinstall || "$ACTION" == remove ]]; then
+        [[ "$INSTALL_DIR" == /usr/local/m-ui ]] || die "destructive actions require the standard installation directory"
+        [[ "$NO_BACKUP" -eq 0 ]] || die "--no-backup cannot be combined with this action"
+    fi
+    if [[ "$ACTION" == update ]]; then UPDATE_ONLY=1; fi
+}
+
+stop_checked() {
+    if [[ "$INIT_SYSTEM" == systemd ]]; then
+        if [[ "$(systemctl show m-ui.service -p LoadState --value)" != not-found ]]; then
+            systemctl stop m-ui || return 1
+        fi
+    elif [[ -e "$OPENRC_UNIT" ]]; then
+        rc-service m-ui stop || return 1
+    fi
+    if panel_service_active; then return 1; fi
+    return 0
+}
+
+remove_installation() {
+    # Never remove the data directory, TLS files or any unowned network rules.
+    stop_checked || die "could not stop existing m-ui service"
+    if [[ "$INIT_SYSTEM" == systemd && -f "$SYSTEMD_UNIT" ]]; then
+        systemctl disable m-ui >/dev/null || die "could not disable m-ui"
+        rm -f -- "$SYSTEMD_UNIT"
+        systemctl daemon-reload || die "could not reload service configuration"
+    elif [[ "$INIT_SYSTEM" == openrc && -f "$OPENRC_UNIT" ]]; then
+        rc-update del m-ui default >/dev/null || die "could not disable m-ui"
+        rm -f -- "$OPENRC_UNIT"
+    fi
+    rm -f -- "$BIN_PATH" "$CORE_PATH" "$INSTALL_DIR/m-ui.sh"
+    [[ ! -L "$MANAGER_PATH" ]] || rm -f -- "$MANAGER_PATH"
+    if panel_service_active || [[ -e "$BIN_PATH" || -e "$CORE_PATH" || -e "$MANAGER_PATH" ]]; then
+        die "removal could not be verified"
+    fi
+    printf '\n=== M-UI Fusion ===\nResult: removed / Удалено\nData retained: %s\n===================\n' "$DATA_DIR"
+}
+
+# Transaction rollback restores files and credentials if a service/configuration
+# change or the final HTTP readiness check fails. No broad deletion of data.
+save_transaction() {
+    local key path
+    mkdir -p "$TEMP_DIR/previous"
+    for key in binary core manager systemd openrc link; do
+        case "$key" in
+            binary) path="$BIN_PATH" ;; core) path="$CORE_PATH" ;;
+            manager) path="$INSTALL_DIR/m-ui.sh" ;; systemd) path="$SYSTEMD_UNIT" ;;
+            openrc) path="$OPENRC_UNIT" ;; link) path="$MANAGER_PATH" ;;
+        esac
+        if [[ -e "$path" || -L "$path" ]]; then cp -a -- "$path" "$TEMP_DIR/previous/$key"; fi
+    done
+    if [[ -d "$DATA_DIR" ]]; then
+        HAD_DATA=1
+        mkdir "$TEMP_DIR/previous/settings"
+        for key in "${BACKUP_FILES[@]}"; do
+            [[ ! -e "$DATA_DIR/$key" ]] || cp -a -- "$DATA_DIR/$key" "$TEMP_DIR/previous/settings/$key"
+        done
+    fi
+}
+
+rollback_installation() {
+    local key path rc=0
+    warn "Installation failed; restoring previous files and service configuration"
+    stop_checked || { warn "Could not stop service safely; rollback files retained at $TEMP_DIR"; return 1; }
+    for key in binary core manager systemd openrc link; do
+        case "$key" in
+            binary) path="$BIN_PATH" ;; core) path="$CORE_PATH" ;;
+            manager) path="$INSTALL_DIR/m-ui.sh" ;; systemd) path="$SYSTEMD_UNIT" ;;
+            openrc) path="$OPENRC_UNIT" ;; link) path="$MANAGER_PATH" ;;
+        esac
+        rm -f -- "$path" || rc=1
+        if [[ -e "$TEMP_DIR/previous/$key" || -L "$TEMP_DIR/previous/$key" ]]; then
+            cp -a -- "$TEMP_DIR/previous/$key" "$path" || rc=1
+        fi
+    done
+    if [[ -n "$CLEAN_BACKUP" && -d "$CLEAN_BACKUP" ]]; then
+        if [[ -d "$DATA_DIR" ]]; then mv -- "$DATA_DIR" "$TEMP_DIR/failed-data" || return 1; fi
+        mv -- "$CLEAN_BACKUP" "$DATA_DIR" || return 1
+    elif [[ "$HAD_DATA" -eq 1 ]]; then
+        for key in "${BACKUP_FILES[@]}"; do
+            rm -f -- "$DATA_DIR/$key" || rc=1
+            if [[ -e "$TEMP_DIR/previous/settings/$key" ]]; then cp -a -- "$TEMP_DIR/previous/settings/$key" "$DATA_DIR/$key" || rc=1; fi
+        done
+    elif [[ -d "$DATA_DIR" ]]; then
+        # Preserve evidence without leaving a partial installation active.
+        mv -- "$DATA_DIR" "$TEMP_DIR/failed-data" || rc=1
+    fi
+    if [[ "$INIT_SYSTEM" == systemd ]]; then
+        systemctl daemon-reload || rc=1
+        if [[ "$OLD_ENABLED" -eq 1 ]]; then systemctl enable m-ui >/dev/null || rc=1
+        else systemctl disable m-ui >/dev/null 2>&1 || true; fi
+    else
+        if [[ "$OLD_ENABLED" -eq 1 ]]; then rc-update add m-ui default >/dev/null || rc=1
+        else rc-update del m-ui default >/dev/null 2>&1 || true; fi
+    fi
+    if [[ "$OLD_RUNNING" -eq 1 ]]; then restart_panel_service || rc=1; fi
+    return "$rc"
+}
+
+installation_exit() {
+    local rc=$?
+    trap - EXIT
+    if [[ "$rc" -ne 0 && "$TRANSACTION" -eq 1 ]]; then
+        if ! rollback_installation; then
+            warn "Rollback incomplete; protected recovery files: $TEMP_DIR"
+            exit "$rc"
+        fi
+        if [[ -d "$TEMP_DIR/failed-data" ]]; then
+            local failed
+            failed="$(mktemp -d "$INSTALL_DIR/failed-install.XXXXXX")" || { warn "Recovery files: $TEMP_DIR"; exit "$rc"; }
+            mv -- "$TEMP_DIR/failed-data" "$failed/data" || { warn "Recovery files: $TEMP_DIR"; exit "$rc"; }
+            warn "Failed installation data: $failed"
+        fi
+    fi
+    rm -rf -- "$TEMP_DIR"
+    exit "$rc"
+}
+
+select_install_action
 install_dependencies
+mkdir -p /run/lock
+exec 9>/run/lock/m-ui-installer.lock
+flock -n 9 || die "another M-UI installation operation is running"
+check_installation_scope
+if [[ "$ACTION" == remove ]]; then remove_installation; exit 0; fi
 validate_config_value
 TEMP_DIR="$(mktemp -d /tmp/m-ui-install.XXXXXX)"
-trap 'rm -rf "$TEMP_DIR"' EXIT
+trap installation_exit EXIT
 new_install=0; [[ -f "$DATA_DIR/state.json" ]] || new_install=1
+if [[ "$ACTION" == reinstall ]]; then
+    new_install=1
+    UPDATE_MIHOMO=1
+fi
 
 if [[ $SSL_MENU -eq 1 ]]; then
     [[ $new_install -eq 0 && -x "$BIN_PATH" ]] || die "m-ui is not installed in ${INSTALL_DIR}"
@@ -683,8 +873,7 @@ if [[ $new_install -eq 0 ]] && ! state_json_ok "$DATA_DIR/state.json"; then
     fi
 fi
 
-mkdir -p "$INSTALL_DIR" "$DATA_DIR"
-chmod 0700 "$DATA_DIR"
+mkdir -p "$INSTALL_DIR"
 
 download_mui "${TEMP_DIR}/m-ui"
 download_mihomo "${TEMP_DIR}/mihomo"
@@ -703,21 +892,34 @@ if [[ "$INSTALL_DIR" != "/usr/local/m-ui" ]]; then
     sed -i "s#/usr/local/m-ui#$INSTALL_DIR#g" "$staged_unit" "$TEMP_DIR/m-ui.sh"
 fi
 
-if command -v systemctl >/dev/null 2>&1; then systemctl stop m-ui >/dev/null 2>&1 || true
-elif command -v rc-service >/dev/null 2>&1; then rc-service m-ui stop >/dev/null 2>&1 || true
+if panel_service_active; then OLD_RUNNING=1; fi
+if [[ "$INIT_SYSTEM" == systemd ]]; then
+    if systemctl is-enabled --quiet m-ui; then OLD_ENABLED=1; fi
+else
+    if [[ -L /etc/runlevels/default/m-ui ]]; then OLD_ENABLED=1; fi
 fi
-
-# Snapshot after the panel is stopped so state.json cannot be rewritten midway,
-# and before anything is replaced: the old binaries are restorable, but a state
-# file damaged by a bad migration is not.
-backup_data_dir
-
-old_binary=""
-if [[ -f "$BIN_PATH" ]]; then old_binary="${TEMP_DIR}/m-ui.old"; cp "$BIN_PATH" "$old_binary"; fi
-old_core=""
-if [[ -f "$CORE_PATH" ]]; then old_core="${TEMP_DIR}/mihomo.old"; cp "$CORE_PATH" "$old_core"; fi
-install -m 0755 "${TEMP_DIR}/m-ui" "$BIN_PATH"
-if [[ -s "${TEMP_DIR}/mihomo" ]]; then install -m 0755 "${TEMP_DIR}/mihomo" "$CORE_PATH"; fi
+stop_checked || die "could not stop existing m-ui service safely"
+# Restore a running old service if staging fails before mutations begin.
+if ! save_transaction; then
+    [[ "$OLD_RUNNING" -eq 0 ]] || restart_panel_service || true
+    die "could not preserve previous installation"
+fi
+TRANSACTION=1
+if [[ "$ACTION" == reinstall && -d "$DATA_DIR" ]]; then
+    CLEAN_BACKUP="$(mktemp -d "$INSTALL_DIR/data.before-reinstall.XXXXXX")"
+    rmdir "$CLEAN_BACKUP"
+    mv -- "$DATA_DIR" "$CLEAN_BACKUP"
+    info "Previous data saved to $CLEAN_BACKUP"
+else
+    backup_data_dir
+fi
+mkdir -p "$DATA_DIR"
+chmod 0700 "$DATA_DIR"
+install -m 0755 "$TEMP_DIR/m-ui" "$BIN_PATH"
+if [[ -s "$TEMP_DIR/mihomo" ]]; then install -m 0755 "$TEMP_DIR/mihomo" "$CORE_PATH"; fi
+if [[ "$SKIP_MIHOMO" -eq 0 ]]; then
+    [[ -x "$CORE_PATH" ]] && "$CORE_PATH" -v >/dev/null 2>&1 || die "Mihomo executable verification failed"
+fi
 
 configure_args=(configure --data-dir "$DATA_DIR")
 if [[ $new_install -eq 1 ]]; then
@@ -732,28 +934,14 @@ fi
 if [[ $new_install -eq 1 || ${#configure_args[@]} -gt 3 ]]; then
     if ((PASSWORD_SET)); then printf '%s' "$PASSWORD" | "$BIN_PATH" "${configure_args[@]}" >/dev/null
     else "$BIN_PATH" "${configure_args[@]}" >/dev/null
-    fi || {
-        [[ -n "$old_binary" ]] && cp "$old_binary" "$BIN_PATH"
-        [[ -n "$old_core" ]] && cp "$old_core" "$CORE_PATH"
-        restart_panel_service >/dev/null 2>&1 || true
-        [[ -n "$BACKUP_PATH" ]] && warn "data snapshot from before this attempt: ${BACKUP_PATH}"
-        die "m-ui configuration failed; previous binaries were restored when available"
-    }
+    fi || die "m-ui configuration failed"
 fi
 
 install -m 0755 "$TEMP_DIR/m-ui.sh" "${INSTALL_DIR}/m-ui.sh"
 ln -sfn "${INSTALL_DIR}/m-ui.sh" "$MANAGER_PATH"
-chown -R root:root "$INSTALL_DIR"
+chown root:root "$INSTALL_DIR" "$DATA_DIR" "$BIN_PATH" "$INSTALL_DIR/m-ui.sh"
 chmod 0700 "$DATA_DIR"
-if ! init_system="$(install_service)"; then
-    [[ -n "$old_binary" ]] && cp "$old_binary" "$BIN_PATH"
-    [[ -n "$old_core" ]] && cp "$old_core" "$CORE_PATH"
-    if command -v systemctl >/dev/null 2>&1; then systemctl restart m-ui >/dev/null 2>&1 || true
-    elif command -v rc-service >/dev/null 2>&1; then rc-service m-ui restart >/dev/null 2>&1 || true
-    fi
-    [[ -n "$BACKUP_PATH" ]] && warn "data snapshot from before this attempt: ${BACKUP_PATH}"
-    die "service installation failed; the previous binaries were restored when available"
-fi
+init_system="$(install_service)" || die "service installation failed"
 
 # A failed certificate must not end the run here: on a new install the generated
 # password is only printed below, and the panel already works over HTTP.
@@ -800,14 +988,33 @@ if ! verify_panel_ready "$current_listen" "$current_port" "$current_path" "$curr
     echo "Use m-ui settings to inspect the configured panel; reset credentials if needed."
     die "panel readiness check failed"
 fi
+TRANSACTION=0
 echo
+printf '%s\n' '============================================================' '                     M-UI Fusion' '============================================================'
 info "m-ui installation completed (${init_system}); local login page verified"
+printf 'Action / Действие: %s\nVersion / Версия: %s\nArchitecture / Архитектура: %s\n' "$ACTION" "$("$BIN_PATH" version)" "$ARCH"
+printf 'Environment / Среда: %s\n' "$(systemd-detect-virt 2>/dev/null || true)"
+printf 'Listen / Интерфейс: %s\nPort / Порт: %s\n' "$current_listen" "$current_port"
+printf 'TLS: %s\n' "$current_tls"
 echo -e "${green}Access URL:${plain} ${access_scheme}://${access_host}:${current_port}${current_path}"
 echo -e "${green}Username:${plain}   ${current_user}"
 if [[ $new_install -eq 1 || $PASSWORD_SET -eq 1 ]]; then echo -e "${green}Password:${plain}   ${PASSWORD}"
 else echo -e "${green}Password:${plain}   unchanged (forgot it? run: m-ui reset-credentials)"
 fi
+# Show each actual IPv4 interface address for LAN and routed VPN access.
+# A local listener test cannot prove reachability through an external firewall.
+if [[ -z "$current_listen" || "$current_listen" == 0.0.0.0 ]]; then
+    echo "LAN / VPN access (when routed and permitted by firewall):"
+    while IFS= read -r address; do
+        [[ -n "$address" ]] && printf '  %s://%s:%s%s\n' "$access_scheme" "$address" "$current_port" "$current_path"
+    done < <(ip -o -4 addr show scope global | awk '{split($4,a,"/"); print a[1]}' | sort -u)
+elif [[ "$current_listen" == 127.0.0.1 || "$current_listen" == ::1 ]]; then
+    echo "Loopback only: use SSH port forwarding for remote access."
+fi
+[[ -z "$CLEAN_BACKUP" ]] || printf 'Previous data / Резервная копия: %s\n' "$CLEAN_BACKUP"
+echo "Local HTTP/TLS login check: PASS; remote reachability depends on routing and firewall."
 echo -e "${yellow}Save these credentials now. Configure HTTPS in Panel Settings before exposing the panel publicly.${plain}"
+printf '%s\n' '============================================================'
 if [[ -n "$BACKUP_PATH" ]]; then
     echo
     echo -e "${green}Data snapshot:${plain} ${BACKUP_PATH}"
