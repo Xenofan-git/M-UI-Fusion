@@ -49,7 +49,7 @@ bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)
 > [!IMPORTANT]
 > Используйте проект только на серверах и в сетях, которыми вы владеете или которыми вам разрешено управлять. Соблюдайте местное законодательство, условия провайдеров и правила сервисов, к которым вы обращаетесь.
 
-Полная документация находится в [m-ui Wiki](https://github.com/RomanovCaesar/m-ui/wiki) (на английском). Канал [MihomoUI в Telegram](https://t.me/MihomoUI) относится к оригинальному проекту; новости M-UI Fusion публикуются в нашем GitHub.
+Полная документация нашего проекта находится в [M-UI Fusion Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki) на русском и английском языках. Начните с [пошаговой первой настройки](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Quick-Start-RU). Канал [MihomoUI в Telegram](https://t.me/MihomoUI) относится к оригинальному проекту; новости M-UI Fusion публикуются в нашем GitHub.
 
 <p align="center">
   <img src="./media/screenshots/en/inbounds.png" alt="Inbound и клиенты" width="900">
@@ -240,14 +240,16 @@ sudo m-ui --lang <code>    menu language, e.g. m-ui --lang ru
 
 ## Документация
 
+**[Наша Wiki M-UI Fusion](https://github.com/Xenofan-git/M-UI-Fusion/wiki) · [Первая настройка с нуля](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Quick-Start-RU) · [Подписки на узлы](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Subscriptions-RU) · [Балансировщики](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Balancers-RU) · [Smart Health](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Smart-Health-RU) · [Watchdog](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Watchdog-RU)**
+
 Wiki доступна на английском и упрощённом китайском:
 
-* [Installation](https://github.com/RomanovCaesar/m-ui/wiki/Installation), [Panel Configuration](https://github.com/RomanovCaesar/m-ui/wiki/Configuration)
-* [Migrating from 3x-ui](https://github.com/RomanovCaesar/m-ui/wiki/Migrating-from-3x-ui)
-* [Inbounds and Clients](https://github.com/RomanovCaesar/m-ui/wiki/Inbounds), [Mihomo Settings](https://github.com/RomanovCaesar/m-ui/wiki/Mihomo-Settings)
-* [Subscriptions](https://github.com/RomanovCaesar/m-ui/wiki/Subscriptions), [Subscription Templates](https://github.com/RomanovCaesar/m-ui/wiki/Subscription-Templates)
-* [Multi-control](https://github.com/RomanovCaesar/m-ui/wiki/Multi-control), [Cloudflare WARP](https://github.com/RomanovCaesar/m-ui/wiki/Cloudflare-WARP), [VPNGate](https://github.com/RomanovCaesar/m-ui/wiki/VPNGate)
-* [Maintenance](https://github.com/RomanovCaesar/m-ui/wiki/Maintenance), [API](https://github.com/RomanovCaesar/m-ui/wiki/API), [Common Questions](https://github.com/RomanovCaesar/m-ui/wiki/Common-questions-and-problems)
+* [Installation](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Installation-RU), [Panel Configuration](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Panel-Settings-RU)
+* [Migrating from 3x-ui](https://github.com/RomanovCaesar/m-ui/wiki/Migrating-from-3x-ui) — справка оригинального проекта для унаследованных функций
+* [Inbounds and Clients](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Connections-RU), [Mihomo Settings](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Routing-RU)
+* [Subscriptions](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Client-Subscriptions-RU), [Subscription Templates](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Client-Subscriptions-RU)
+* [Multi-control](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Client-Subscriptions-RU), [Cloudflare WARP](https://github.com/RomanovCaesar/m-ui/wiki/Cloudflare-WARP), [VPNGate](https://github.com/RomanovCaesar/m-ui/wiki/VPNGate) — справка оригинального проекта для унаследованных функций
+* [Maintenance](https://github.com/Xenofan-git/M-UI-Fusion/wiki/SSH-Management-RU), [API](https://github.com/RomanovCaesar/m-ui/wiki/API), [Common Questions](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Troubleshooting-RU) — справка оригинального проекта для унаследованных функций
 
 ## Разработка
 
@@ -342,7 +344,7 @@ A server management panel powered by [Mihomo](https://github.com/MetaCubeX/mihom
 > [!IMPORTANT]
 > Use this project only on servers and networks that you own or are authorized to administer. Follow local law, upstream provider terms, and the policies of the services you access.
 
-For complete documentation, visit the [m-ui Wiki](https://github.com/RomanovCaesar/m-ui/wiki). The [original m-ui Telegram channel](https://t.me/MihomoUI) belongs to the upstream project; M-UI Fusion updates are published in this repository.
+For complete documentation, visit our [M-UI Fusion Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Home-EN) in Russian and English. Start with the [first setup guide](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Quick-Start-EN). The [original m-ui Telegram channel](https://t.me/MihomoUI) belongs to the upstream project; M-UI Fusion updates are published in this repository.
 
 <p align="center">
   <img src="./media/screenshots/en/inbounds.png" alt="Inbounds and clients" width="900">
@@ -533,12 +535,14 @@ The menu speaks the same 11 languages as the panel and remembers your choice. Th
 
 ## Documentation
 
-* [Installation](https://github.com/RomanovCaesar/m-ui/wiki/Installation) and [Panel Configuration](https://github.com/RomanovCaesar/m-ui/wiki/Configuration)
-* [Migrating from 3x-ui](https://github.com/RomanovCaesar/m-ui/wiki/Migrating-from-3x-ui)
-* [Inbounds and Clients](https://github.com/RomanovCaesar/m-ui/wiki/Inbounds) and [Mihomo Settings](https://github.com/RomanovCaesar/m-ui/wiki/Mihomo-Settings)
-* [Subscriptions](https://github.com/RomanovCaesar/m-ui/wiki/Subscriptions) and [Subscription Templates](https://github.com/RomanovCaesar/m-ui/wiki/Subscription-Templates)
-* [Multi-control](https://github.com/RomanovCaesar/m-ui/wiki/Multi-control), [Cloudflare WARP](https://github.com/RomanovCaesar/m-ui/wiki/Cloudflare-WARP), and [VPNGate](https://github.com/RomanovCaesar/m-ui/wiki/VPNGate)
-* [Maintenance](https://github.com/RomanovCaesar/m-ui/wiki/Maintenance), [API](https://github.com/RomanovCaesar/m-ui/wiki/API), and [Common Questions](https://github.com/RomanovCaesar/m-ui/wiki/Common-questions-and-problems)
+**[Our M-UI Fusion Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Home-EN) · [First setup](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Quick-Start-EN) · [Outbound subscriptions](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Subscriptions-EN) · [Balancers](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Balancers-EN) · [Smart Health](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Smart-Health-EN) · [Watchdog](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Watchdog-EN)**
+
+* [Installation](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Installation-EN) and [Panel Configuration](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Panel-Settings-EN)
+* [Migrating from 3x-ui](https://github.com/RomanovCaesar/m-ui/wiki/Migrating-from-3x-ui) — upstream reference for inherited features
+* [Inbounds and Clients](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Connections-EN) and [Mihomo Settings](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Routing-EN)
+* [Subscriptions](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Client-Subscriptions-EN) and [Subscription Templates](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Client-Subscriptions-EN)
+* [Multi-control](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Client-Subscriptions-EN), [Cloudflare WARP](https://github.com/RomanovCaesar/m-ui/wiki/Cloudflare-WARP), and [VPNGate](https://github.com/RomanovCaesar/m-ui/wiki/VPNGate) — upstream reference for inherited features
+* [Maintenance](https://github.com/Xenofan-git/M-UI-Fusion/wiki/SSH-Management-EN), [API](https://github.com/RomanovCaesar/m-ui/wiki/API), and [Common Questions](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Troubleshooting-EN) — upstream reference for inherited features
 
 ## Development
 
