@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
+export PATH="$PATH:/usr/sbin:/sbin"
 
 REPO="Xenofan-git/M-UI-Fusion"
 MIHOMO_REPO="MetaCubeX/mihomo"
@@ -160,7 +161,7 @@ source_os_release() {
 
 missing_dependencies() {
     local cmd
-    for cmd in curl openssl tar gzip socat sha256sum awk sed grep find install mktemp hostname ss ip flock; do
+    for cmd in curl openssl tar gzip socat sha256sum awk sed grep find install mktemp hostname ss ip flock realpath readlink sort od tr cut seq; do
         command -v "$cmd" >/dev/null 2>&1 || printf '%s\n' "$cmd"
     done
     command -v cron >/dev/null 2>&1 || command -v crond >/dev/null 2>&1 || echo cron
@@ -178,7 +179,18 @@ install_dependencies() {
     case "${ID:-unknown}" in
         ubuntu|debian|armbian|linuxmint)
             apt-get update -y || die "package index update failed"
-            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl openssl tar gzip socat cron tzdata coreutils findutils grep sed mawk hostname iproute2 util-linux || die "dependency installation failed"
+            local -a packages=()
+            local item package
+            for item in $missing; do
+                case "$item" in
+                    sha256sum|install|mktemp|realpath|readlink|sort|od|tr|cut|seq) package=coreutils ;;
+                    awk) package=mawk ;; find) package=findutils ;;
+                    ip|ss) package=iproute2 ;; flock) package=util-linux ;;
+                    *) package="$item" ;;
+                esac
+                [[ " ${packages[*]} " == *" $package "* ]] || packages+=("$package")
+            done
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}" || die "dependency installation failed"
             ;;
         fedora|rhel|centos|almalinux|rocky|ol|amzn)
             local pm=dnf; command -v dnf >/dev/null 2>&1 || pm=yum
