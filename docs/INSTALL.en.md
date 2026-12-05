@@ -177,3 +177,13 @@ For OpenRC use rc-service stop/start instead. Never restore a backup from a diff
 - If the panel does not open, verify the installed **listen IP**, actual port, generated URL path, browser URL, SSH port forwarding and firewall. Do not guess a port or publicly open the firewall as a first diagnostic step.
 - For offline or protected-network deployment, review the installer help for local-binary options; do not bypass checksum verification of a downloaded release.
 - [Official v1.0.0 release](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.0) · [Russian guide](INSTALL.ru.md) · [Native Sniffer](sniffer.md) · [Balancer guide](BALANCERS.ru.md) · [Routing categories](ROUTING-LISTS.ru.md) · [Original m-ui](https://github.com/RomanovCaesar/m-ui).
+
+## LXC / Proxmox and network access
+
+Use an unprivileged Debian or Ubuntu LXC with a running systemd, its own network interface (bridge/veth), and access to package repositories and GitHub. Ordinary SOCKS5/HTTP/Mixed listeners do not require privileged containers or a passed-through TUN device. Configure extra permissions separately only when TUN or transparent routing is actually needed.
+
+- On a fresh install, `--access lan` (default) binds the panel to `0.0.0.0`. Use the container/server IP shown in the final report. To change an existing installation to LAN mode, explicitly add `--update --access lan`.
+- For access from another network, use a routed VPN (for example Tailscale on the server or a router advertising an authorized route to the LXC), or configured HTTPS with DNS and an allowed port. Installer checks are local; reachability from another device depends on routes, CGNAT and firewalls. HTTPS names/IPs must match the certificate.
+- `--access local` binds to 127.0.0.1 for SSH forwarding. Public HTTP is not recommended. The installer never disables firewalls or changes Proxmox settings.
+
+An existing installation without an explicit action offers 1 — update, 2 — clean reinstall retaining the old data directory, 3 — remove binaries and service while retaining data, 0 — cancel. For noninteractive use, pass `--update`, `--reinstall` or `--remove` explicitly. Other applications' services and configurations are not changed.
