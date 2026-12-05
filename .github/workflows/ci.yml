@@ -30,6 +30,8 @@ jobs:
         run: node tests/manual-balancer-defaults.cjs
       - name: Ensure upgrades preserve subscriptions balancers and filters
         run: node tests/installer-preserves-settings.cjs
+      - name: Installer readiness and lifecycle regression tests
+        run: bash -n install.sh && python3 tests/installer-readiness.py
       - name: Verify subscribed balancer opens without waiting for a second HTTP fetch
         run: node tests/balancer-open-no-wait.cjs
       - name: Validate live USA filter input and in-place preview
