@@ -1015,7 +1015,7 @@
 <body>
   <script src="static/icons-lucide.js" data-ui-only="shadcn"></script><script src="static/icons-material.js" data-ui-only="md3"></script><script src="static/sf-symbols.js"></script>
   <script src="static/i18n-locales.js?v=121"></script>
-  <script src="static/i18n.js?v=126"></script>
+  <script src="static/i18n.js?v=127"></script>
   <div class="ambient-backdrop" aria-hidden="true">
     <div class="aurora-orb orb-1"></div>
     <div class="aurora-orb orb-2"></div>
@@ -1751,16 +1751,23 @@
         const info=await api('/api/panel/update');
         const versionText=muiT('panelUpdate.versions',{current:info.current,latest:info.latest});
         if(info.job==='running'){toast(muiT('panelUpdate.started'));return;}
-        if(info.job==='failed'){toast(muiT('panelUpdate.failed'),true);if(!info.newer)return;}
-        if(info.comparable&&!info.newer){await muiAlert(muiT('panelUpdate.current')+'\n\n'+versionText,{title:muiT('topbar.panelUpdate'),success:true});return;}
-        if(!info.canInstall){
+        const replacing=info.canReplace===true&&!info.newer;
+        if(info.job==='failed'){toast(muiT('panelUpdate.failed'),true);if(!info.newer&&!replacing)return;}
+        if(info.comparable&&!info.newer&&!replacing&&(info.current!==info.latest||info.buildState==='same')){
+          await muiAlert(muiT(info.buildState==='same'?'panelUpdate.sameBuild':'panelUpdate.current')+'\n\n'+versionText,{title:muiT('topbar.panelUpdate'),success:true});return;
+        }
+        if(!info.canInstall&&!replacing){
           if(await muiConfirm(versionText+'\n'+muiT('panelUpdate.manual'),{title:muiT('topbar.panelUpdate'),confirmText:muiT('panelUpdate.release')})){
             window.open('https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/'+encodeURIComponent(info.latest),'_blank','noopener,noreferrer');
           }
           return;
         }
-        if(!await muiConfirm(versionText+'\n'+muiT('panelUpdate.confirm'),{title:muiT('topbar.panelUpdate'),confirmText:muiT('topbar.panelUpdate'),danger:true}))return;
-        await api('/api/panel/update',{method:'POST',headers:{'X-MUI-Panel-Update':'1'},body:JSON.stringify({tag:info.latest})});
+        const title=muiT(replacing?'panelUpdate.replaceBuild':'topbar.panelUpdate');
+        const confirmKey=!replacing?'panelUpdate.confirm':info.buildState==='different'?'panelUpdate.confirmDifferentBuild':'panelUpdate.confirmUnknownBuild';
+        if(!await muiConfirm(versionText+'\n'+muiT(confirmKey),{title,confirmText:title,danger:true}))return;
+        const request={tag:info.latest};
+        if(replacing){request.replaceBuild=true;request.binarySHA256=info.binarySHA256||'';}
+        await api('/api/panel/update',{method:'POST',headers:{'X-MUI-Panel-Update':'1'},body:JSON.stringify(request)});
         toast(muiT('panelUpdate.started'));
       }catch(e){toast(e.message,true);}finally{button.disabled=false;}
     };

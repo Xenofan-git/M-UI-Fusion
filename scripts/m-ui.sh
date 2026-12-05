@@ -56,6 +56,7 @@ random_alnum() {
     done
 }
 
+# MUI_BUILD_EXPECTATION_V1
 update() {
     require_root
     local script workdir update_url="$INSTALL_URL" tag="" i
@@ -71,7 +72,24 @@ update() {
     fi
     workdir="$(mktemp -d /tmp/m-ui-update.XXXXXX)"
     script="$workdir/install.sh"
-    if ! curl -fsSL --retry 3 "$update_url" -o "$script"; then
+    if [[ -n "${MUI_EXPECTED_BINARY_SHA256:-}" ]]; then
+        # The release tag may be kept while rebuilding its public assets.
+        # Only the official release installer and its manifest are accepted here.
+        [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || die "Build replacement requires a stable release tag"
+        local release_url="https://github.com/Xenofan-git/M-UI-Fusion/releases/download/$tag" checksum actual
+        if ! curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 60 --max-filesize 1048576 "$release_url/install.sh" -o "$script" ||
+           ! curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 60 --max-filesize 1048576 "$release_url/SHA256SUMS" -o "$workdir/SHA256SUMS"; then
+            rm -rf -- "$workdir"
+            die "$(t dl_installer_fail)"
+        fi
+        checksum="$(awk '$2 == "install.sh" {print $1}' "$workdir/SHA256SUMS")"
+        actual="$(sha256sum "$script" | awk '{print $1}')"
+        if [[ ! "$checksum" =~ ^[0-9a-f]{64}$ || "$checksum" != "$actual" ]] ||
+           ! grep -Fq 'MUI_EXPECTED_BINARY_SHA256' "$script" || ! bash -n "$script"; then
+            rm -rf -- "$workdir"
+            die "Release installer cannot verify the selected build"
+        fi
+    elif ! curl -fsSL --retry 3 "$update_url" -o "$script"; then
         rm -rf -- "$workdir"
         die "$(t dl_installer_fail)"
     fi

@@ -1,0 +1,58 @@
+name: Build audited v1.0.0 candidate packages (no publishing)
+
+on:
+  push:
+    branches:
+      - feature/installer-lxc-readiness-v1.0.0
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: true
+      - name: Build all previously published architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist build fixture
+          for spec in 386/386/ amd64/amd64/ arm64/arm64/ armv5/arm/5 armv6/arm/6 armv7/arm/7 s390x/s390x/; do
+            IFS=/ read -r asset arch goarm <<<"$spec"
+            name="m-ui-linux-$asset"
+            env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOARM="$goarm" go build -trimpath -ldflags '-s -w -X main.version=v1.0.0' -o "build/$name" .
+            tar -C build -czf "dist/$name.tar.gz" "$name"
+          done
+          env CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -X main.version=v1.0.0' -o build/m-ui.exe .
+          (cd build; zip -q -9 ../dist/m-ui-windows-amd64.zip m-ui.exe)
+          install -m 0755 install.sh dist/install.sh
+          install -m 0755 scripts/m-ui.sh dist/m-ui-manager.sh
+          install -m 0644 deploy/m-ui.service dist/m-ui.service
+          install -m 0755 deploy/m-ui.openrc dist/m-ui.openrc
+          bash scripts/release-binary-checksums.sh dist >dist/BINARY-SHA256SUMS
+          (cd dist; sha256sum m-ui-linux-*.tar.gz m-ui-windows-amd64.zip install.sh BINARY-SHA256SUMS m-ui-manager.sh m-ui.service m-ui.openrc >SHA256SUMS; sha256sum -c SHA256SUMS)
+          include=m-ui-linux-arm64
+          env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags '-s -w -X main.version=v1.0.0 -buildid=mui-same-version-previous-acceptance-only' -o "fixture/$include" .
+          test "$(sha256sum "fixture/$include" | cut -d' ' -f1)" != "$(sha256sum "build/$include" | cut -d' ' -f1)"
+          github_sha="$GITHUB_SHA"
+          printf '%s\n' "$github_sha" > fixture/source-revision.txt
+          (cd fixture; sha256sum "$include" source-revision.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mui-audited-v1.0.0-candidate
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mui-previous-same-version-acceptance-only
+          path: fixture/
+          if-no-files-found: error
+          retention-days: 7

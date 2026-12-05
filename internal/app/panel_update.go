@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,9 +20,13 @@ import (
 )
 
 const panelReleaseBase = "https://github.com/Xenofan-git/M-UI-Fusion/releases/download/"
+const panelBuildManifest = "BINARY-SHA256SUMS"
+const panelBuildMarker = "# MUI_BUILD_EXPECTATION_V1"
+
 const panelReleaseAPI = "https://api.github.com/repos/Xenofan-git/M-UI-Fusion/releases/latest"
 
 var panelStableTag = regexp.MustCompile("^v(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$")
+var panelSHA256 = regexp.MustCompile("^[0-9a-f]{64}$")
 var panelUpdateMu sync.Mutex
 
 func panelVersion(tag string) ([3]int, bool) {
@@ -97,6 +103,121 @@ func panelReleaseUsable(release githubRelease, asset string) bool {
 		}
 	}
 	return hasAsset && hasChecksum
+}
+
+// Only exact architecture payloads are compared; archive SHA-256 changes
+// are intentionally not treated as a change of the installed binary.
+func keepPanelBuildTag(current, requested string, replaceBuild bool) bool {
+	if replaceBuild {
+		_, valid := panelVersion(current)
+		return valid && current == requested
+	}
+	return newerPanelVersion(current, requested)
+}
+
+func panelOfficialMetadata(release githubRelease, name string) (githubAsset, bool) {
+	var result githubAsset
+	count := 0
+	for _, asset := range release.Assets {
+		if asset.Name == name {
+			count++
+			result = asset
+		}
+	}
+	return result, count == 1 && result.URL == panelReleaseBase+release.TagName+"/"+name &&
+		result.Size > 0 && result.Size <= 1<<20
+}
+
+func parsePanelBuildManifest(data []byte, binary string) (string, bool) {
+	wanted := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[1] == binary {
+			if wanted != "" || !panelSHA256.MatchString(fields[0]) {
+				return "", false
+			}
+			wanted = fields[0]
+		}
+	}
+	return wanted, wanted != ""
+}
+
+func fetchPanelBuildManifest(ctx context.Context, client *http.Client, asset githubAsset) ([]byte, error) {
+	apiHash, ok := strings.CutPrefix(asset.Digest, "sha256:")
+	if !ok || !panelSHA256.MatchString(apiHash) {
+		return nil, fmt.Errorf("unverified release build manifest")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("release build manifest unavailable")
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, asset.Size+1))
+	if err != nil || int64(len(data)) != asset.Size || fmt.Sprintf("%x", sha256.Sum256(data)) != apiHash {
+		return nil, fmt.Errorf("release build manifest checksum mismatch")
+	}
+	return data, nil
+}
+
+func panelBuildState(ctx context.Context, release githubRelease, archive string) (state, published string) {
+	manifest, verified := panelOfficialMetadata(release, panelBuildManifest)
+	if manifest.Name == "" {
+		return "unknown", ""
+	} // historical release without binary checksums
+	if !verified || !strings.HasSuffix(archive, ".tar.gz") {
+		return "unavailable", ""
+	}
+	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		host := req.URL.Hostname()
+		if len(via) >= 5 || req.URL.Scheme != "https" ||
+			(host != "github.com" && host != "release-assets.githubusercontent.com" && host != "objects.githubusercontent.com") {
+			return fmt.Errorf("non-release redirect")
+		}
+		return nil
+	}}
+	data, err := fetchPanelBuildManifest(ctx, client, manifest)
+	if err != nil {
+		return "unavailable", ""
+	}
+	wanted, ok := parsePanelBuildManifest(data, strings.TrimSuffix(archive, ".tar.gz"))
+	if !ok {
+		return "unavailable", ""
+	}
+	f, err := os.Open("/proc/self/exe")
+	if err != nil {
+		return "unavailable", ""
+	}
+	defer f.Close()
+	return comparePanelBuild(f, wanted)
+}
+
+func comparePanelBuild(r io.Reader, wanted string) (state, published string) {
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(r, maximumDownload+1))
+	if err != nil || n <= 0 || n > maximumDownload {
+		return "unavailable", ""
+	}
+	if hex.EncodeToString(h.Sum(nil)) == wanted {
+		return "same", wanted
+	}
+	return "different", wanted
+}
+
+func nativePanelBuildReplaceSupported() bool {
+	f, err := os.Open("/usr/local/m-ui/m-ui.sh")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	return err == nil && strings.Contains(string(data), "\n"+panelBuildMarker+"\n")
 }
 
 func fetchPanelRelease(ctx context.Context) (githubRelease, error) {
@@ -206,7 +327,9 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Tag string `json:"tag"`
+		Tag          string `json:"tag"`
+		ReplaceBuild bool   `json:"replaceBuild"`
+		BinarySHA256 string `json:"binarySHA256"`
 	}
 	if r.Method == http.MethodPost {
 		if !panelUpdateRequestAllowed(r) {
@@ -214,8 +337,8 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
-		if err := decodeJSON(r, &input); err != nil || !newerPanelVersion(appVersion, input.Tag) {
-			fail(http.StatusBadRequest, "A newer stable release is required")
+		if err := decodeJSON(r, &input); err != nil || !keepPanelBuildTag(appVersion, input.Tag, input.ReplaceBuild) {
+			fail(http.StatusBadRequest, "Select a newer release or explicitly confirm a same-version build replacement")
 			return
 		}
 		panelUpdateMu.Lock()
@@ -233,14 +356,27 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 	if native {
 		job = panelUpdateJob(r.Context())
 	}
-	canInstall := newer && panelReleaseUsable(release, panelAssetName()) && native && job != "running" && job != "unknown"
+	archive := panelAssetName()
+	ready := panelReleaseUsable(release, archive) && native && job != "running" && job != "unknown"
+	canInstall := newer && ready
+	buildState, published := "unavailable", ""
+	canReplace := false
+	if keepPanelBuildTag(appVersion, release.TagName, true) && ready {
+		buildState, published = panelBuildState(r.Context(), release, archive)
+		_, verifiedInstaller := panelOfficialMetadata(release, "install.sh")
+		canReplace = verifiedInstaller && nativePanelBuildReplaceSupported() &&
+			(buildState == "different" || buildState == "unknown")
+	}
 	if r.Method == http.MethodGet {
 		writeJSON(w, http.StatusOK, apiResponse{OK: true, Data: map[string]any{
 			"current": appVersion, "latest": release.TagName, "newer": newer, "comparable": comparable, "canInstall": canInstall, "job": job,
+			"canReplace": canReplace, "buildState": buildState, "binarySHA256": published,
 		}})
 		return
 	}
-	if !canInstall || input.Tag != release.TagName {
+	if input.Tag != release.TagName ||
+		(input.ReplaceBuild && (!canReplace || input.BinarySHA256 != published)) ||
+		(!input.ReplaceBuild && (!canInstall || input.BinarySHA256 != "")) {
 		fail(http.StatusConflict, "Release changed or automatic update unavailable; check again")
 		return
 	}
@@ -257,10 +393,16 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = exec.CommandContext(ctx, "systemctl", "reset-failed", panelUpdateUnit).Run()
 	}
-	err = exec.CommandContext(ctx, "systemd-run", "--no-block",
-		"--unit=m-ui-panel-update", "--property=Type=oneshot", "--property=RemainAfterExit=yes",
-		"--property=TimeoutStartSec=10min", "--property=UMask=0077",
-		"/usr/local/m-ui/m-ui.sh", "update", "--version", release.TagName).Run()
+	args := []string{"--no-block", "--unit=m-ui-panel-update", "--property=Type=oneshot",
+		"--property=RemainAfterExit=yes", "--property=TimeoutStartSec=10min", "--property=UMask=0077"}
+	if input.ReplaceBuild {
+		if published == "" {
+			published = "legacy"
+		}
+		args = append(args, "--setenv=MUI_EXPECTED_BINARY_SHA256="+published)
+	}
+	args = append(args, "/usr/local/m-ui/m-ui.sh", "update", "--version", release.TagName)
+	err = exec.CommandContext(ctx, "systemd-run", args...).Run()
 	if err != nil {
 		fail(http.StatusConflict, "Could not start update (possibly already running); check journalctl -u m-ui-panel-update")
 		return

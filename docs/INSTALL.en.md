@@ -150,9 +150,11 @@ sudo /usr/local/m-ui/m-ui version
 sudo m-ui status
 ~~~
 
-The updater keeps the existing panel state and, by default, the installed Mihomo binary. It creates an additional timestamped snapshot under /usr/local/m-ui/data/backups/ **when possible**, retaining the latest three by default. It may continue with a warning if automatic snapshot creation fails, which is why the separate verified backup matters. To update Mihomo too, explicitly opt in with --update-mihomo.
+The updater keeps the existing panel state and, by default, the installed Mihomo binary. Before replacing the panel, it creates a verified, timestamped snapshot under `/usr/local/m-ui/data/backups/` (three newest kept by default). If the snapshot cannot be created or verified, the update aborts and restarts the previous service if it was running. To update Mihomo too, explicitly opt in with --update-mihomo.
 
-Verify the panel login, proxy inbounds, configured outbounds, subscription sync, balancers and routing rules after upgrading.
+On a standard native systemd installation, check from the panel's **Panel update** button. If the official release has a different binary under the same version, **Replace build** installs it without resetting settings or Mihomo. The panel checks the running binary against its exact architecture entry in the small, verified `BINARY-SHA256SUMS`; it does not download the archive just to compare. If an older release has no binary digest, the panel says the result is unknown and offers a verified archive replacement only if the matching official installer is available. If verification fails or the binaries match, do not assume there is a new build. Docker, OpenRC, older managers and custom installations use the CLI/manual route.
+
+If the current server version never implemented same-version replacement, install the first updater-aware build through the verified CLI once. Expect a short restart and possible new sign-in. Verify the panel login, proxy inbounds, configured outbounds, subscription sync, balancers and routing rules after upgrading.
 
 ## 8. Roll back if a new version has problems
 

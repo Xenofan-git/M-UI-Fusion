@@ -54,7 +54,7 @@ func TestPanelUpdateCurrentUsesCenteredAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"if(info.comparable&&!info.newer){await muiAlert(",
+		"if(info.comparable&&!info.newer&&!replacing&&(info.current!==info.latest||info.buildState==='same')){",
 		".modal-panel.narrow.mui-dialog-alert",
 		"success:true",
 	} {

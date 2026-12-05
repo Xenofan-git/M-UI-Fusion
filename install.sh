@@ -480,7 +480,11 @@ asset_urls_from_json() {
 }
 
 download_mui() {
-    local destination="$1"
+    local destination="$1" expected_binary="${MUI_EXPECTED_BINARY_SHA256:-}"
+    if [[ -n "$expected_binary" ]]; then
+        [[ "$expected_binary" == legacy || "$expected_binary" =~ ^[0-9a-f]{64}$ ]] || die "invalid confirmed build checksum"
+        [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ && -z "${MUI_BINARY_PATH:-}" ]] || die "build replacement requires official tagged release"
+    fi
     if [[ -n "${MUI_BINARY_PATH:-}" ]]; then
         [[ -f "$MUI_BINARY_PATH" ]] || die "MUI_BINARY_PATH does not exist"
         cp "$MUI_BINARY_PATH" "$destination"; chmod 0755 "$destination"
@@ -521,6 +525,10 @@ download_mui() {
     tar -xzf "$archive" -C "$unpack" || die "could not extract ${asset}"
     source="$(find "$unpack" -type f \( -name m-ui -o -name "m-ui-linux-${ARCH}" \) -print -quit)"
     [[ -n "$source" && -f "$source" ]] || die "m-ui release archive did not contain the expected binary"
+    if [[ -n "$expected_binary" && "$expected_binary" != legacy ]]; then
+        actual="$(sha256sum "$source" | awk '{print $1}')"
+        [[ "$actual" == "$expected_binary" ]] || die "the published build changed after confirmation; no panel files were changed"
+    fi
     [[ "$source" == "$destination" ]] || cp "$source" "$destination"
     chmod 0755 "$destination"
     local reported_version
