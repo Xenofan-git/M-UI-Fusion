@@ -747,20 +747,20 @@ remove_installation() {
 # change or the final HTTP readiness check fails. No broad deletion of data.
 save_transaction() {
     local key path
-    mkdir -p "$TEMP_DIR/previous"
+    mkdir -p "$TEMP_DIR/previous" || return 1
     for key in binary core manager systemd openrc link; do
         case "$key" in
             binary) path="$BIN_PATH" ;; core) path="$CORE_PATH" ;;
             manager) path="$INSTALL_DIR/m-ui.sh" ;; systemd) path="$SYSTEMD_UNIT" ;;
             openrc) path="$OPENRC_UNIT" ;; link) path="$MANAGER_PATH" ;;
         esac
-        if [[ -e "$path" || -L "$path" ]]; then cp -a -- "$path" "$TEMP_DIR/previous/$key"; fi
+        if [[ -e "$path" || -L "$path" ]]; then cp -a -- "$path" "$TEMP_DIR/previous/$key" || return 1; fi
     done
     if [[ -d "$DATA_DIR" ]]; then
         HAD_DATA=1
-        mkdir "$TEMP_DIR/previous/settings"
+        mkdir "$TEMP_DIR/previous/settings" || return 1
         for key in "${BACKUP_FILES[@]}"; do
-            [[ ! -e "$DATA_DIR/$key" ]] || cp -a -- "$DATA_DIR/$key" "$TEMP_DIR/previous/settings/$key"
+            if [[ -e "$DATA_DIR/$key" ]]; then cp -a -- "$DATA_DIR/$key" "$TEMP_DIR/previous/settings/$key" || return 1; fi
         done
     fi
 }
@@ -906,9 +906,10 @@ if ! save_transaction; then
 fi
 TRANSACTION=1
 if [[ "$ACTION" == reinstall && -d "$DATA_DIR" ]]; then
-    CLEAN_BACKUP="$(mktemp -d "$INSTALL_DIR/data.before-reinstall.XXXXXX")"
-    rmdir "$CLEAN_BACKUP"
-    mv -- "$DATA_DIR" "$CLEAN_BACKUP"
+    clean_candidate="$(mktemp -d "$INSTALL_DIR/data.before-reinstall.XXXXXX")"
+    rmdir "$clean_candidate"
+    mv -- "$DATA_DIR" "$clean_candidate"
+    CLEAN_BACKUP="$clean_candidate"
     info "Previous data saved to $CLEAN_BACKUP"
 else
     backup_data_dir
@@ -961,7 +962,7 @@ current_path="$(printf '%s\n' "$settings" | sed -n 's/^path: //p')"
 current_user="$(printf '%s\n' "$settings" | sed -n 's/^username: //p')"
 current_domain="$(printf '%s\n' "$settings" | sed -n 's/^domain: //p')"
 current_tls="$(printf '%s\n' "$settings" | sed -n 's/^tls: //p')"
-server_ip="$(hostname -I 2>/dev/null | awk '{print $1}')" || server_ip=""
+server_ip="$(ip -o -4 addr show scope global | awk 'NR==1 {split($4,a,"/"); print a[1]}')" || server_ip=""
 server_ip="${server_ip:-SERVER_IP}"
 access_scheme=http
 case "$current_listen" in
@@ -988,6 +989,20 @@ if ! verify_panel_ready "$current_listen" "$current_port" "$current_path" "$curr
     echo "Use m-ui settings to inspect the configured panel; reset credentials if needed."
     die "panel readiness check failed"
 fi
+# A wildcard listener should answer through its assigned IPv4 address too.
+# A container without a network address cannot be advertised as LAN-ready.
+LAN_VERIFIED=0
+if [[ -z "$current_listen" || "$current_listen" == 0.0.0.0 ]]; then
+    if [[ "$server_ip" != SERVER_IP ]]; then
+        verify_panel_ready "$server_ip" "$current_port" "$current_path" "$current_tls" || die "panel does not answer on its assigned LAN/VPN address"
+        LAN_VERIFIED=1
+    else
+        warn "No global IPv4 address assigned; only loopback readiness verified"
+    fi
+fi
+if [[ "$tls_failed" -eq 1 && -n "$ssl_requested" ]]; then
+    die "requested TLS configuration failed"
+fi
 TRANSACTION=0
 echo
 printf '%s\n' '============================================================' '                     M-UI Fusion' '============================================================'
@@ -1012,7 +1027,9 @@ elif [[ "$current_listen" == 127.0.0.1 || "$current_listen" == ::1 ]]; then
     echo "Loopback only: use SSH port forwarding for remote access."
 fi
 [[ -z "$CLEAN_BACKUP" ]] || printf 'Previous data / Резервная копия: %s\n' "$CLEAN_BACKUP"
-echo "Local HTTP/TLS login check: PASS; remote reachability depends on routing and firewall."
+echo "Local HTTP/TLS login check: PASS"
+if [[ "$LAN_VERIFIED" -eq 1 ]]; then echo "Assigned IPv4 login check: PASS"; fi
+echo "Remote reachability depends on routing, VPN and firewall. TLS names must match the certificate."
 echo -e "${yellow}Save these credentials now. Configure HTTPS in Panel Settings before exposing the panel publicly.${plain}"
 printf '%s\n' '============================================================'
 if [[ -n "$BACKUP_PATH" ]]; then
@@ -1027,4 +1044,4 @@ echo "  m-ui start | stop | restart | status | logs | settings | configure"
 echo "  m-ui update | update-menu | ssl | reset-credentials | reset-path | uninstall"
 # A TLS mode given on the command line is part of what was asked for; report it
 # after the credentials have been shown.
-if [[ $tls_failed -eq 1 && -n "$ssl_requested" ]]; then exit 1; fi
+exit 0
