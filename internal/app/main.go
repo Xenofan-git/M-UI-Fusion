@@ -780,7 +780,7 @@ func Run(buildVersion string) {
 	// 新的 TLS 证书都会立刻生效，不用手动重启进程。
 	for {
 		settings := manager.settingsSnapshot()
-		panelServer := newPanelServer(settings.PanelListen, app.panelRoutes(settings.SubscriptionPort == 0))
+		panelServer := newPanelServer(settings.PanelListen, panelNetworkPolicy(app.panelRoutes(settings.SubscriptionPort == 0)))
 		panelCert, panelKey := strings.TrimSpace(settings.PanelCertFile), strings.TrimSpace(settings.PanelKeyFile)
 		panelConfigured, panelTLS := panelTLSStatus(settings)
 		if panelConfigured && !panelTLS {

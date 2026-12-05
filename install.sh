@@ -23,8 +23,8 @@ VERSION="latest"; MIHOMO_VERSION="latest"; UPDATE_ONLY=0; UPDATE_MIHOMO=0; SKIP_
 PORT_SET=0; PATH_SET=0; USERNAME_SET=0; PASSWORD_SET=0; LISTEN_SET=0
 SSL_MODE=""; SSL_DOMAIN=""; SSL_IP=""; SSL_CERT=""; SSL_KEY=""; NO_SSL=0; SSL_MENU=0
 NO_BACKUP=0; BACKUP_KEEP=3; BACKUP_PATH=""
-ACTION=""; CLEAN_BACKUP=""; TRANSACTION=0; OLD_RUNNING=0; OLD_ENABLED=0; HAD_DATA=0
-TEMP_DIR=""
+ACTION=""; CLEAN_BACKUP=""; TRANSACTION=0; OLD_RUNNING=0; OLD_ENABLED=0; HAD_DATA=0; STOPPED_FOR_INSTALL=0
+TEMP_DIR=""; RELEASE_TAG=""
 
 info() { echo -e "${green}[m-ui]${plain} $*"; }
 warn() { echo -e "${yellow}[m-ui]${plain} $*"; }
@@ -166,7 +166,7 @@ source_os_release() {
 
 missing_dependencies() {
     local cmd
-    for cmd in curl openssl tar gzip socat sha256sum awk sed grep find install mktemp hostname ss ip flock realpath readlink sort od tr cut seq; do
+    for cmd in curl openssl tar gzip socat sha256sum awk sed grep find install mktemp hostname ss ip flock realpath readlink sort od tr cut seq df du; do
         command -v "$cmd" >/dev/null 2>&1 || printf '%s\n' "$cmd"
     done
     command -v cron >/dev/null 2>&1 || command -v crond >/dev/null 2>&1 || echo cron
@@ -188,7 +188,7 @@ install_dependencies() {
             local item package
             for item in $missing; do
                 case "$item" in
-                    sha256sum|install|mktemp|realpath|readlink|sort|od|tr|cut|seq) package=coreutils ;;
+                    sha256sum|install|mktemp|realpath|readlink|sort|od|tr|cut|seq|df|du) package=coreutils ;;
                     awk) package=mawk ;; find) package=findutils ;;
                     ip|ss) package=iproute2 ;; flock) package=util-linux ;;
                     *) package="$item" ;;
@@ -501,6 +501,8 @@ download_mui() {
         tag="$(release_tag_without_api "$REPO" "$VERSION")" || die "could not fetch m-ui release information from GitHub; check the network or set MUI_GITHUB_PROXY"
         url="https://github.com/${REPO}/releases/download/${tag}/${asset}"
     fi
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || die "unexpected release tag format"
+    RELEASE_TAG="$tag"
     info "Downloading m-ui ${tag} for ${ARCH}..."
     local archive="${TEMP_DIR}/${asset}" unpack="${TEMP_DIR}/m-ui-unpack" source=""
     curl -fL --retry 3 --connect-timeout 10 "$(github_url "$url")" -o "$archive" || die "m-ui download failed"
@@ -562,9 +564,30 @@ download_mihomo() {
 install_repo_file() {
     local name="$1" destination="$2" mode="$3" local_file
     local_file="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/${name}"
-    if [[ -n "${MUI_BINARY_PATH:-}" && -f "$local_file" ]]; then install -m "$mode" "$local_file" "$destination"
-    else curl -fsSL --retry 3 "$(github_url "${RAW_BASE}/${name}")" -o "$destination" || return 1; chmod "$mode" "$destination" || return 1
+    if [[ -n "${MUI_BINARY_PATH:-}" && -f "$local_file" ]]; then
+        install -m "$mode" "$local_file" "$destination"
+        return
     fi
+    local asset="" expected actual
+    case "$name" in
+      scripts/m-ui.sh) asset=m-ui-manager.sh ;;
+      deploy/m-ui.service) asset=m-ui.service ;;
+      deploy/m-ui.openrc) asset=m-ui.openrc ;;
+    esac
+    if [[ -n "$asset" && -n "$RELEASE_TAG" && -s "$TEMP_DIR/SHA256SUMS" ]]; then
+        expected="$(awk -v name="$asset" '$2 == name {print $1}' "$TEMP_DIR/SHA256SUMS")"
+        if [[ -n "$expected" ]]; then
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || return 1
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$(github_url "https://github.com/${REPO}/releases/download/${RELEASE_TAG}/${asset}")" -o "$destination" || return 1
+            actual="$(sha256sum "$destination" | awk '{print $1}')"
+            [[ "$actual" == "$expected" ]] || return 1
+            chmod "$mode" "$destination"
+            return
+        fi
+    fi
+    # Compatibility only for legacy releases without packaged helper files.
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$(github_url "${RAW_BASE}/${name}")" -o "$destination" || return 1
+    chmod "$mode" "$destination"
 }
 
 # Files the panel cannot regenerate. Geo databases, cache.db and the logs are
@@ -698,6 +721,17 @@ check_installation_scope() {
         exec_line="$(systemctl show m-ui.service -p ExecStart --value)" || die "cannot inspect existing service"
         if [[ -n "$exec_line" && "$exec_line" != *"path=$BIN_PATH ;"* ]]; then
             die "existing m-ui service has a different executable; refusing changes"
+        fi
+        local state fragment prop value
+        state="$(systemctl show m-ui.service -p LoadState --value)" || die "cannot inspect service state"
+        if [[ "$state" != not-found ]]; then
+            fragment="$(systemctl show m-ui.service -p FragmentPath --value)" || die "cannot inspect service definition"
+            [[ "$state" == loaded && "$fragment" == "$SYSTEMD_UNIT" && ! -L "$SYSTEMD_UNIT" ]] ||
+                die "nonstandard m-ui service file; requires manual management"
+            for prop in ExecStop ExecStopPost PropagatesStopTo ConsistsOf BoundBy RequiredBy RequisiteOf; do
+                value="$(systemctl show m-ui.service -p "$prop" --value)" || die "cannot inspect m-ui $prop"
+                [[ -z "$value" ]] || die "nonstandard m-ui $prop may affect external services; refusing to stop it"
+            done
         fi
     fi
 }
@@ -836,6 +870,9 @@ installation_exit() {
             warn "Failed installation data: $failed"
         fi
     fi
+    if [[ "$rc" -ne 0 && "$TRANSACTION" -eq 0 && "$STOPPED_FOR_INSTALL" -eq 1 && "$OLD_RUNNING" -eq 1 ]]; then
+        restart_panel_service || { warn "Could not restart previous panel; recovery files: $TEMP_DIR"; exit "$rc"; }
+    fi
     rm -rf -- "$TEMP_DIR"
     exit "$rc"
 }
@@ -850,6 +887,10 @@ if [[ "$ACTION" == remove ]]; then remove_installation; exit 0; fi
 validate_config_value
 TEMP_DIR="$(mktemp -d /tmp/m-ui-install.XXXXXX)"
 trap installation_exit EXIT
+# Catch ordinary interruption so staged or in-progress transactions fail closed.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 new_install=0; [[ -f "$DATA_DIR/state.json" ]] || new_install=1
 if [[ "$ACTION" == reinstall ]]; then
     new_install=1
@@ -915,12 +956,24 @@ if [[ "$INIT_SYSTEM" == systemd ]]; then
 else
     if [[ -L /etc/runlevels/default/m-ui ]]; then OLD_ENABLED=1; fi
 fi
+# Check headroom for staging, settings and rollback before stopping the panel.
+# Exhaustion during network staging also aborts before stopping it.
+available_kib() { df -Pk -- "$1" | awk 'END {print $4}'; }
+required=16384
+for f in "$BIN_PATH" "$CORE_PATH" "$DATA_DIR/state.json" "$DATA_DIR/config.yaml" "$DATA_DIR/state.json.bak" "$TEMP_DIR/m-ui" "$TEMP_DIR/mihomo"; do
+    [[ -e "$f" ]] || continue
+    size="$(du -k -- "$f" | awk 'END {print $1}')"
+    [[ "$size" =~ ^[0-9]+$ ]] || die "cannot determine staging space requirements"
+    required=$((required + size))
+done
+for d in "$TEMP_DIR" "$INSTALL_DIR"; do
+    free="$(available_kib "$d")"
+    [[ "$free" =~ ^[0-9]+$ ]] && ((free >= required)) ||
+        die "insufficient disk space for installation and rollback at $d (need ${required} KiB free)"
+done
+STOPPED_FOR_INSTALL=1
 stop_checked || die "could not stop existing m-ui service safely"
-# Restore a running old service if staging fails before mutations begin.
-if ! save_transaction; then
-    [[ "$OLD_RUNNING" -eq 0 ]] || restart_panel_service || true
-    die "could not preserve previous installation"
-fi
+save_transaction || die "could not preserve previous installation"
 TRANSACTION=1
 if [[ "$ACTION" == reinstall && -d "$DATA_DIR" ]]; then
     clean_candidate="$(mktemp -d "$INSTALL_DIR/data.before-reinstall.XXXXXX")"
@@ -991,8 +1044,20 @@ current_path="$(printf '%s\n' "$settings" | sed -n 's/^path: //p')"
 current_user="$(printf '%s\n' "$settings" | sed -n 's/^username: //p')"
 current_domain="$(printf '%s\n' "$settings" | sed -n 's/^domain: //p')"
 current_tls="$(printf '%s\n' "$settings" | sed -n 's/^tls: //p')"
-server_ip="$(ip -o -4 addr show scope global | awk 'NR==1 {split($4,a,"/"); print a[1]}')" || server_ip=""
-server_ip="${server_ip:-SERVER_IP}"
+# Do not choose or advertise a WAN address until HTTPS has been confirmed.
+private_panel_ipv4() {
+    local a b c d
+    IFS=. read -r a b c d <<< "$1"
+    [[ $a =~ ^[0-9]+$ && $b =~ ^[0-9]+$ ]] || return 1
+    ((a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
+      (a == 100 && b >= 64 && b <= 127) || (a == 169 && b == 254)))
+}
+mapfile -t assigned_ips < <(ip -o -4 addr show scope global | awk '{split($4,a,"/"); print a[1]}' | sort -u)
+panel_ips=()
+for address in "${assigned_ips[@]}"; do
+    if [[ "$current_tls" == enabled ]] || private_panel_ipv4 "$address"; then panel_ips+=("$address"); fi
+done
+server_ip="${panel_ips[0]:-127.0.0.1}"
 access_scheme=http
 case "$current_listen" in
     ''|0.0.0.0|::) access_host="$server_ip" ;;
@@ -1022,21 +1087,34 @@ fi
 # A container without a network address cannot be advertised as LAN-ready.
 LAN_VERIFIED=0
 if [[ -z "$current_listen" || "$current_listen" == 0.0.0.0 ]]; then
-    if [[ "$server_ip" != SERVER_IP ]]; then
+    if (("${#panel_ips[@]}")); then
         verify_panel_ready "$server_ip" "$current_port" "$current_path" "$current_tls" || die "panel does not answer on its assigned LAN/VPN address"
         LAN_VERIFIED=1
     else
-        warn "No global IPv4 address assigned; only loopback readiness verified"
+        warn "No eligible LAN/VPN IPv4 address for the current transport; only loopback verified"
     fi
 fi
 if [[ "$tls_failed" -eq 1 && -n "$ssl_requested" ]]; then
     die "requested TLS configuration failed"
 fi
+panel_service_active || die "service stopped during final verification"
+if [[ "$INIT_SYSTEM" == systemd ]]; then
+    systemctl is-enabled --quiet m-ui || die "panel autostart is not enabled"
+else
+    [[ -L /etc/runlevels/default/m-ui ]] || die "panel autostart is not enabled"
+fi
+os_label="$( ( . /etc/os-release 2>/dev/null || true; printf '%s' "${PRETTY_NAME:-Linux}" ) )"
+panel_version="$("$BIN_PATH" version)"
+mihomo_version="not installed / не установлен"
+if [[ -x "$CORE_PATH" ]]; then mihomo_version="$("$CORE_PATH" -v 2>/dev/null | sed -n '1p')" || mihomo_version=unknown; fi
 TRANSACTION=0
+STOPPED_FOR_INSTALL=0
 echo
 printf '%s\n' '============================================================' '                     M-UI Fusion' '============================================================'
 info "m-ui installation completed (${init_system}); local login page verified"
-printf 'Action / Действие: %s\nVersion / Версия: %s\nArchitecture / Архитектура: %s\n' "$ACTION" "$("$BIN_PATH" version)" "$ARCH"
+printf 'Action / Действие: %s\nPanel version / Версия панели: %s\nMihomo: %s\nOS / Система: %s\nArchitecture / Архитектура: %s\n' "$ACTION" "$panel_version" "$mihomo_version" "$os_label" "$ARCH"
+printf 'Service / Служба: active\nAutostart / Автозапуск: enabled\n'
+printf 'Device IPv4 / IPv4 устройства: %s\n' "${assigned_ips[*]:-not assigned}"
 printf 'Environment / Среда: %s\n' "$(systemd-detect-virt 2>/dev/null || true)"
 printf 'Listen / Интерфейс: %s\nPort / Порт: %s\n' "$current_listen" "$current_port"
 printf 'TLS: %s\n' "$current_tls"
@@ -1051,11 +1129,12 @@ if [[ -z "$current_listen" || "$current_listen" == 0.0.0.0 ]]; then
     echo "LAN / VPN access (when routed and permitted by firewall):"
     while IFS= read -r address; do
         [[ -n "$address" ]] && printf '  %s://%s:%s%s\n' "$access_scheme" "$address" "$current_port" "$current_path"
-    done < <(ip -o -4 addr show scope global | awk '{split($4,a,"/"); print a[1]}' | sort -u)
+    done < <(printf '%s\n' "${panel_ips[@]}")
 elif [[ "$current_listen" == 127.0.0.1 || "$current_listen" == ::1 ]]; then
     echo "Loopback only: use SSH port forwarding for remote access."
 fi
-[[ -z "$CLEAN_BACKUP" ]] || printf 'Previous data / Резервная копия: %s\n' "$CLEAN_BACKUP"
+printf 'Backup / Резервная копия: %s\n' "${CLEAN_BACKUP:-${BACKUP_PATH:-not created}}"
+printf 'Management / Управление: sudo m-ui\n'
 echo "Local HTTP/TLS login check: PASS"
 if [[ "$LAN_VERIFIED" -eq 1 ]]; then echo "Assigned IPv4 login check: PASS"; fi
 echo "Remote reachability depends on routing, VPN and firewall. TLS names must match the certificate."
