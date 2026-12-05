@@ -1284,7 +1284,15 @@
     // 必须和后端 normalizePanelPath 保持一致：去掉空片段，补上首尾斜杠，根路径就是单个 '/'。
     function normalizePanelPath(path){const segments=String(path??'').trim().split('/').filter(Boolean);return segments.length?`/${segments.join('/')}/`:'/';}
     function normalizeSubscriptionPath(path){const segments=String(path??'').trim().replaceAll('\\','/').split('/').filter(Boolean);return segments.length?`/${segments.join('/')}`:'';}
-    async function api(path, opts={}) { const r=await fetch(panelURL(path),{headers:{'Content-Type':'application/json',...(opts.headers||{})},...opts}); let d={}; try{d=await r.json();}catch{} if(r.status===401){location.href=panelURL('login'); throw new Error(muiT('msg.sessionExpired'));} if(!r.ok) throw new Error(d.message||muiT('msg.requestFailed')); return d.data ?? d; }
+    async function api(path, opts={}) {
+      const r=await fetch(panelURL(path),{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});
+      const loginRedirect=r.redirected&&new URL(r.url,location.href).pathname===new URL(panelURL('login'),location.href).pathname;
+      if(r.status===401||loginRedirect){location.href=panelURL('login');throw new Error(muiT('msg.sessionExpired'));}
+      let d;
+      try{d=await r.json();}catch{throw new Error(muiT('msg.requestFailed'));}
+      if(!r.ok||d==null||d.ok===false)throw new Error(d?.message||muiT('msg.requestFailed'));
+      return d.data ?? d;
+    }
     function setView(name) { app.currentView=name; $$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name)); $$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name)); $('#crumb').textContent=muiT(labels[name]); syncInkBars(); setDrawerOpen(false); if(name==='config') loadRaw(); if(name==='logs') renderLogs(); if(name==='connections') renderConnections(); if(name==='subtemplates') window.MUISubTemplates?.load(); }
     function coreRunning(){return !!app.state?.running;}
     /* Apple SwiftUI 环形仪表盘 (Gauge)：120px 圆、6px 描边、285 度弧（gapDegree 75 / gapPosition bottom），优雅展示 CPU、内存与系统资源指标 */
@@ -1743,7 +1751,7 @@
         const info=await api('/api/panel/update');
         const versionText=muiT('panelUpdate.versions',{current:info.current,latest:info.latest});
         if(info.job==='running'){toast(muiT('panelUpdate.started'));return;}
-        if(info.job==='failed')toast(muiT('panelUpdate.failed'),true);
+        if(info.job==='failed'){toast(muiT('panelUpdate.failed'),true);if(!info.newer)return;}
         if(info.comparable&&!info.newer){await muiAlert(muiT('panelUpdate.current')+'\n\n'+versionText,{title:muiT('topbar.panelUpdate'),success:true});return;}
         if(!info.canInstall){
           if(await muiConfirm(versionText+'\n'+muiT('panelUpdate.manual'),{title:muiT('topbar.panelUpdate'),confirmText:muiT('panelUpdate.release')})){
