@@ -153,9 +153,14 @@ detect_arch() {
 ARCH="$(detect_arch)"
 
 source_os_release() {
-    if [[ -r /etc/os-release ]]; then . /etc/os-release
-    elif [[ -r /usr/lib/os-release ]]; then . /usr/lib/os-release
-    else ID=unknown
+    # os-release defines VERSION too. Keep it in a subprocess so a minimal
+    # Debian/Ubuntu install cannot overwrite the requested release tag.
+    local file=/etc/os-release
+    if [[ ! -r "$file" ]]; then file=/usr/lib/os-release; fi
+    if [[ -r "$file" ]]; then
+        ID="$( ( . "$file"; printf '%s' "${ID:-unknown}" ) )"
+    else
+        ID=unknown
     fi
 }
 
