@@ -11,6 +11,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(self.server.code if self.path=="/panel/login" else 404)
         if self.server.code==302:self.send_header("Location","/panel/login")
+        self.send_header("Content-Length",str(len(self.server.body)))
         self.end_headers();self.wfile.write(self.server.body)
     def log_message(self,*args):pass
 
@@ -66,6 +67,10 @@ class Installer(unittest.TestCase):
         script="set -Eeuo pipefail\n"+LIFECYCLE+'\nACTION=""; SSL_MENU=0; NO_BACKUP=0; UPDATE_ONLY=0; INSTALL_DIR="$1"; DATA_DIR="$1/state"; BIN_PATH="$1/bin"; CORE_PATH="$1/core"; SYSTEMD_UNIT="$1/unit"; OPENRC_UNIT="$1/openrc"; MANAGER_PATH="$1/link"; die(){ exit 77; }; select_install_action'
         r=subprocess.run(["bash","-c",script,"test",str(p)],capture_output=True,stdin=subprocess.DEVNULL,timeout=10)
         self.assertEqual(r.returncode,77)
+    def test_os_release_does_not_change_requested_tag(self):
+        fn=extract("source_os_release() {","\nmissing_dependencies() {")
+        r=subprocess.run(["bash","-c","set -Eeuo pipefail\n"+fn+'\nVERSION=v1.0.0; source_os_release; [[ "$VERSION" == v1.0.0 && -n "$ID" ]]'],capture_output=True,timeout=5)
+        self.assertEqual(r.returncode,0,r.stderr)
     def test_cancel_before_dependencies(self):
         r=subprocess.run(["bash","install.sh","--cancel"],capture_output=True,timeout=5)
         self.assertEqual(r.returncode,0)
