@@ -24,10 +24,14 @@
 Подключитесь к своему серверу по SSH и выполните одну команду:
 
 ```bash
-curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
 ```
 
 Установщик автоматически определит архитектуру (AMD64, ARM64 и другие поддерживаемые), проверит SHA-256 бинарника M-UI Fusion, установит Mihomo и запустит панель. При новой установке он предложит настроить TLS и выведет адрес панели, логин и пароль. По умолчанию панель слушает все интерфейсы: ограничьте доступ доверенной сетью или межсетевым экраном, не открывайте HTTP-панель в интернет. Для защищённого доступа по SSH-туннелю, резервного копирования, обновления и отката см. [подробную инструкцию](docs/INSTALL.ru.md).
+
+При обнаружении существующей установки меню предлагает: **1 — обновление с сохранением настроек; 2 — чистая переустановка с резервной копией; 3 — удаление бинарников и службы с сохранением данных; 0 — отмена.** Для автоматизации укажите `--update`, `--reinstall` или `--remove` явно. Установщик проверяет страницу входа по HTTP/HTTPS, а для стандартного LAN-режима также по назначенному IPv4-адресу; при ошибке не выводит сообщение об успешной установке.
+
+На минимальном Debian/Ubuntu, в том числе LXC, команда автоматически установит curl и CA-сертификаты, а установщик — остальные отсутствующие зависимости. Поддержка LXC: контейнер с работающим systemd, собственным IP и доступом к GitHub; для SOCKS5/HTTP не требуется привилегированный контейнер. Для удалённого доступа используйте маршрутизируемый VPN, например Tailscale, либо настроенный HTTPS с разрешённым портом. Установщик не отключает межсетевой экран и не открывает публичные порты автоматически.
 
 ---
 
@@ -98,7 +102,7 @@ curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v
 Для Linux с systemd или OpenRC выполните ту же команду:
 
 ```bash
-curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
 ```
 
 Установщик выбирает свободный пятизначный порт панели и генерирует путь панели из 16 символов, имя пользователя из 14 символов и пароль из 16 символов. Адрес и учётные данные выводятся один раз в конце установки. Можно явно указать порт. Для привязки только к локальному интерфейсу дополнительно задайте `--listen-ip SERVER_LOCAL_IP`, заменив переменную реальным адресом интерфейса:
