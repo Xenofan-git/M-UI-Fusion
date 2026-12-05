@@ -25,10 +25,14 @@
 Подключитесь к своему серверу по SSH и выполните одну команду:
 
 ```bash
-curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
 ```
 
 Установщик автоматически определит архитектуру (AMD64, ARM64 и другие поддерживаемые), проверит SHA-256 бинарника M-UI Fusion, установит Mihomo и запустит панель. При новой установке он предложит настроить TLS и выведет адрес панели, логин и пароль. По умолчанию панель слушает все интерфейсы: ограничьте доступ доверенной сетью или межсетевым экраном, не открывайте HTTP-панель в интернет. Для защищённого доступа по SSH-туннелю, резервного копирования, обновления и отката см. [подробную инструкцию](docs/INSTALL.ru.md).
+
+При обнаружении существующей установки меню предлагает: **1 — обновление с сохранением настроек; 2 — чистая переустановка с резервной копией; 3 — удаление бинарников и службы с сохранением данных; 0 — отмена.** Для автоматизации укажите `--update`, `--reinstall` или `--remove` явно. Установщик проверяет страницу входа по HTTP/HTTPS, а для стандартного LAN-режима также по назначенному IPv4-адресу; при ошибке не выводит сообщение об успешной установке.
+
+На минимальном Debian/Ubuntu, в том числе LXC, команда автоматически установит curl и CA-сертификаты, а установщик — остальные отсутствующие зависимости. Поддержка LXC: контейнер с работающим systemd, собственным IP и доступом к GitHub; для SOCKS5/HTTP не требуется привилегированный контейнер. Для удалённого доступа используйте маршрутизируемый VPN, например Tailscale, либо настроенный HTTPS с разрешённым портом. Установщик не отключает межсетевой экран и не открывает публичные порты автоматически.
 
 ---
 
@@ -99,7 +103,7 @@ curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v
 Для Linux с systemd или OpenRC выполните ту же команду:
 
 ```bash
-curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
 ```
 
 Установщик выбирает свободный пятизначный порт панели и генерирует путь панели из 16 символов, имя пользователя из 14 символов и пароль из 16 символов. Адрес и учётные данные выводятся один раз в конце установки. Можно явно указать порт. Для привязки только к локальному интерфейсу дополнительно задайте `--listen-ip SERVER_LOCAL_IP`, заменив переменную реальным адресом интерфейса:
@@ -244,10 +248,14 @@ m-ui распространяется по лицензии [GNU General Public 
 Connect to your server over SSH and run one command:
 
 ```bash
-curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
 ```
 
 The installer automatically detects the architecture (AMD64, ARM64 and other supported architectures), verifies the M-UI Fusion binary's SHA-256, installs Mihomo and starts the panel. On a new installation it offers TLS setup and prints the panel URL, username and password. By default the panel listens on all interfaces: restrict access to a trusted network or firewall, and never expose an HTTP panel to the public internet. For protected SSH tunnel access, backups, upgrades and rollback, see the [full guide](docs/INSTALL.en.md).
+
+When an existing installation is detected, the installer offers **1 — update while preserving settings; 2 — clean reinstall with a backup; 3 — remove binaries and service while retaining data; 0 — cancel.** For automation explicitly pass `--update`, `--reinstall`, or `--remove`. The installer verifies the HTTP/HTTPS login page and, with the default LAN binding, the assigned IPv4 address before reporting success.
+
+On minimal Debian/Ubuntu, including LXC, the bootstrap installs curl and CA certificates if needed; the installer installs remaining missing dependencies. LXC requires a running systemd, an assigned IP and GitHub access. Ordinary SOCKS5/HTTP does not require privileged containers. Use a routed VPN such as Tailscale, or configured HTTPS and authorized firewall rules, for remote access. The installer never disables the firewall or opens public ports automatically.
 
 ## Build this fork
 
@@ -334,7 +342,7 @@ For complete documentation, visit the [m-ui Wiki](https://github.com/RomanovCaes
 On Linux with systemd or OpenRC, run the same command:
 
 ```bash
-curl -fsSL --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o /tmp/m-ui-fusion-install.sh && bash -n /tmp/m-ui-fusion-install.sh && sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.0
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://raw.githubusercontent.com/Xenofan-git/M-UI-Fusion/v1.0.0/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.0'
 ```
 
 The installer picks an unused five-digit panel port and generates a 16-character panel path, a 14-character username, and a 16-character password. It prints the access URL and credentials once at the end. You can set a fixed port; optionally add `--listen-ip SERVER_LOCAL_IP` after replacing the placeholder with an address assigned to your server:
