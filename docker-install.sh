@@ -84,10 +84,16 @@ ensure_dependencies(){
  fi
  if ((${#packages[@]})); then
   apt_supported || die "automatic dependency installation supported on Debian/Ubuntu only; missing: ${packages[*]}"
-  printf '[m-ui Docker] Installing missing packages: %s\n' "${packages[*]}"
   # Signed distribution repositories only. No curl|sh, full upgrade, removals,
   # third-party repositories or forced Docker daemon restart.
   apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 update || die 'package index refresh failed'
+  # Newer Debian packages the engine and CLI separately. docker.io only
+  # recommends docker-cli there, so --no-install-recommends omits it.
+  # Ubuntu releases with the bundled CLI need no second package.
+  if ((new_engine)) && LC_ALL=C apt-cache depends docker.io 2>/dev/null | grep -Eq '^[[:space:]|]*(Depends|Recommends): docker-cli([[:space:]]|$)'; then
+   packages+=(docker-cli)
+  fi
+  printf '[m-ui Docker] Installing missing packages: %s\n' "${packages[*]}"
   DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends --no-upgrade --no-remove "${packages[@]}" || die 'dependency installation failed'
   hash -r
  fi

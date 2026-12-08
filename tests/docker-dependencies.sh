@@ -10,10 +10,11 @@ run_case(){
   set -Eeuo pipefail
   die(){ printf 'ERROR: %s\n' "$*" >&2; exit 1; }
   ACTION=install
-  missing='' ca=1 cli=1 daemon=1 supported=1 partial=0 fail_apt=0
+  missing='' ca=1 cli=1 daemon=1 supported=1 partial=0 fail_apt=0 split_cli=0
   case "$name" in
    complete) ;;
    clean) cli=0; daemon=0; ca=0; missing='curl ss flock';;
+   split) cli=0; daemon=0; split_cli=1;;
    utility) missing='ss';;
    unavailable) daemon=0;;
    partial) cli=0; daemon=0; partial=1;;
@@ -37,12 +38,18 @@ run_case(){
    else builtin command "$@"; fi
   }
   dpkg-query(){ if ((partial)); then echo installed; fi; return 1; }
+  apt-cache(){
+   [[ "$*" == "depends docker.io" ]] || return 1
+   if ((split_cli)); then printf "%s\n" "docker.io" "  Recommends: docker-cli"; fi
+  }
   apt-get(){
    printf 'apt %s\n' "$*" >>"$work/actions"
    (( !fail_apt )) || return 1
    if [[ " $* " == *' install '* ]]; then
     missing=''; ca=1
-    if [[ " $* " == *' docker.io '* ]]; then cli=1; fi
+    if [[ " $* " == *' docker.io '* ]]; then
+    if ((!split_cli)) || [[ " $* " == *' docker-cli '* ]]; then cli=1; fi
+   fi
    fi
   }
   start_new_docker(){ echo start >>"$work/actions"; daemon=1; }
@@ -56,6 +63,7 @@ run_case(){
  case "$name" in
   complete|unavailable|partial|unsupported|remove_missing|remove_ok) test ! -e "$work/actions";;
   clean) grep -q 'install .*curl .*util-linux .*iproute2 .*ca-certificates .*docker.io' "$work/actions"; grep -qx start "$work/actions";;
+  split) grep -q 'install .*docker.io docker-cli' "$work/actions"; grep -qx start "$work/actions";;
   utility) grep -q 'install .*iproute2' "$work/actions"; ! grep -Eq 'docker.io|^start$' "$work/actions";;
   apt_failure) grep -q 'update' "$work/actions"; ! grep -q 'install' "$work/actions";;
  esac
@@ -64,6 +72,7 @@ run_case(){
 }
 run_case complete ok
 run_case clean ok
+run_case split ok
 run_case utility ok
 run_case unavailable fail
 run_case partial fail
