@@ -52,7 +52,8 @@ LABEL org.opencontainers.image.title="M-UI Fusion" \
       org.opencontainers.image.description="Mihomo management panel with subscriptions, balancers, routing, and Sniffer" \
       org.opencontainers.image.source="https://github.com/Xenofan-git/M-UI-Fusion" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
-      org.opencontainers.image.version="${MUI_VERSION}"
+      org.opencontainers.image.version="${MUI_VERSION}" \
+      io.m-ui-fusion.lifecycle="v1"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \

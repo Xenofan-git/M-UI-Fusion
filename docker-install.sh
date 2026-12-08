@@ -60,6 +60,15 @@ if [[ "$ACTION" == remove ]]; then
  exit 0
 fi
 if ((exists)) && [[ "$ACTION" == install ]]; then die 'already installed; use --update'; fi
+if [[ "$ACTION" == update && ! -f "$ROOT/data/state.json" ]] && (( !exists )); then die 'no existing Docker installation; use --install'; fi
+# Native and legacy Compose deployments may bind the same Mihomo controller
+# and listener ports. Do not stop or change them to make room for Docker.
+if command -v systemctl >/dev/null && systemctl is-active --quiet m-ui; then
+ die 'native m-ui service is active; use a separate host or plan a manual migration'
+fi
+if docker container inspect m-ui >/dev/null 2>&1 && [[ "$(docker inspect --format '{{.State.Running}}' m-ui)" == true ]]; then
+ die 'legacy m-ui container is active; migrate manually or use a separate host'
+fi
 if [[ -e "$ROOT/data/state.json" ]]; then
  [[ -z "$PORT" ]] || die 'existing configuration: change port in the panel, not installer'
 else
@@ -78,6 +87,7 @@ if ((LOCAL==0)); then docker pull "$IMAGE"; fi
 target="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
 [[ "$(docker image inspect "$target" --format '{{.Os}}/{{.Architecture}}')" == "linux/$ARCH" ]] || die 'incorrect image architecture'
 [[ "$(docker image inspect "$target" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')" == https://github.com/Xenofan-git/M-UI-Fusion ]] || die 'incorrect image source'
+[[ "$(docker image inspect "$target" --format '{{index .Config.Labels "io.m-ui-fusion.lifecycle"}}')" == v1 ]] || die 'old Docker image; lifecycle-compatible release required'
 # Verify the actual executable before a stop.
 [[ "$(docker run --rm --entrypoint /opt/m-ui/bin/m-ui "$target" version)" == v1.0.0 ]] || die 'incorrect image version'
 old="$NAME-rollback"
@@ -151,18 +161,18 @@ for ((i=0;i<35;i++)); do
     if [[ "$tls" == enabled ]]; then scheme=https; args+=(--insecure); fi
     if [[ "$tls" == enabled || "$tls" == disabled ]]; then
      if code="$(curl -sS --noproxy '*' --connect-timeout 1 --max-time 2 --max-filesize 1048576 "${args[@]}" -o "$tmp/login.html" -w '%{http_code}' "$scheme://$host:$port${path}login" 2>/dev/null)" &&
-      [[ "$code" == 200 ]] && grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html"; then ready=1; break; fi
+      [[ "$code" == 200 ]] && grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html" && docker top "$NAME" -eo comm | grep -Eq '^mihomo[[:space:]]*$'; then ready=1; break; fi
     fi
    fi
   fi
  fi
  sleep 1
 done
-((ready)) || die 'login readiness failed'
+((ready)) || die 'login or Mihomo readiness failed'
 [[ "$(docker inspect --format '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}} {{.Image}}' "$NAME")" == "true unless-stopped $target" ]] || die 'container identity/state verification failed'
 transaction=0
 if ((renamed)); then docker rm "$old" >/dev/null || echo "Warning: previous stopped container retained as $old" >&2; fi
-printf '\n=== M-UI Fusion Docker ===\nResult: ready / Готово\nImage: %s\nArchitecture: %s\nContainer: %s\nLocal URL: %s://%s:%s%s\nUsername: %s\nTLS: %s\nData: %s/data\nBackup: %s\nLocal login page: PASS\n' "$target" "$ARCH" "$NAME" "$scheme" "$host" "$port" "$path" "$user" "$tls" "$ROOT" "$([[ -f "$snapshot" ]] && echo "$snapshot" || echo none)"
+printf '\n=== M-UI Fusion Docker ===\nResult: ready / Готово\nImage: %s\nArchitecture: %s\nContainer: %s\nLocal URL: %s://%s:%s%s\nUsername: %s\nTLS: %s\nData: %s/data\nBackup: %s\nLocal login page: PASS\nMihomo process: PASS\n' "$target" "$ARCH" "$NAME" "$scheme" "$host" "$port" "$path" "$user" "$tls" "$ROOT" "$([[ -f "$snapshot" ]] && echo "$snapshot" || echo none)"
 echo 'LAN/VPN: use an assigned reachable address and the printed port/path; firewall and TLS names still apply.'
 if ((fresh)); then
  docker logs "$NAME" 2>&1 | sed -n '/m-ui was initialized. Save these values now:/,/^$/p'

@@ -20,6 +20,7 @@ bash -n docker-install.sh
 sh -n docker/entrypoint.sh
 bash docker-install.sh --install --local-image >"$work/install.log" 2>&1
 grep -Fq 'Local login page: PASS' "$work/install.log"
+grep -Fq 'Mihomo process: PASS' "$work/install.log"
 test "$(docker inspect --format '{{.HostConfig.Privileged}} {{.HostConfig.NetworkMode}}' "$name")" = 'false host'
 test -x "$root/core/mihomo"
 docker exec "$name" /opt/m-ui/core/mihomo -v >/dev/null
