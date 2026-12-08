@@ -73,6 +73,7 @@ RUN chmod 0755 \
       /usr/local/bin/m-ui-entrypoint
 
 ENV TZ=UTC \
+    MUI_RUNTIME=docker \
     MUI_DATA_DIR=/opt/m-ui/data \
     MUI_CORE_PATH=/opt/m-ui/core/mihomo
 

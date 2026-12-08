@@ -173,19 +173,17 @@ sudo systemctl is-enabled m-ui
 
 Подробные инструкции: [установка, обновление и восстановление](docs/INSTALL.ru.md) · [релиз v1.0.0](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.0) · [контрольные суммы архивов](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/SHA256SUMS) · [контрольные суммы бинарников Linux](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/BINARY-SHA256SUMS).
 
-## Docker
+## Docker на Debian/Ubuntu (AMD64 и ARM64)
 
-Образ Docker собран для Linux amd64 и содержит m-ui и проверенное ядро Mihomo фиксированной версии. Compose использует сеть хоста, поэтому порты входов, добавленных в панели, работают без отдельного проброса портов.
+Установщик Docker — отдельный от нативного Linux/LXC. Он загружает готовый образ `ghcr.io/xenofan-git/m-ui-fusion:v1.0.0`, сам подбирает архитектуру и устанавливает отсутствующие зависимости, включая Docker Engine. Compose не нужен. Работающий Docker не обновляется и не перезапускается.
 
-```bash
-git clone https://github.com/Xenofan-git/M-UI-Fusion.git
-cd M-UI-Fusion
-cp .env.example .env
-docker compose up -d --build
-docker compose logs m-ui
-```
+~~~bash
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then . /etc/os-release; case "$ID" in debian|ubuntu) ;; *) echo "Install curl and CA certificates with your package manager" >&2; exit 1;; esac; "${admin[@]}" apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 update; "${admin[@]}" apt-get -o DPkg::Lock::Timeout=120 install -y --no-install-recommends --no-upgrade --no-remove curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/docker-install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f"'
+~~~
 
-Если `MUI_PASSWORD` и `MUI_PATH` пусты, при первом запуске они генерируются, а адрес и учётные данные один раз выводятся в журнал. Каждый релиз также публикует `ghcr.io/xenofan-git/m-ui-fusion:<tag>` и `latest`; если образ вам доступен, вместо сборки можно выполнить `docker compose pull`. Данные хранятся в томах `m-ui-data` и `m-ui-core`; не запускайте `docker compose down -v`, если не хотите их удалить.
+Команда относится к Docker-пакету стабильного [релиза v1.0.0](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.0). Если файл `docker-install.sh` ещё не появился в релизе, дождитесь публикации. После установки откройте полный URL из итогового блока и сохраните выданные учётные данные. При повторном запуске выберите обновление, чистую переустановку с резервной копией, удаление с сохранением данных или отмену.
+
+[Управление, резервные копии, восстановление и доступ](docs/DOCKER.md#русский) · [Docker в Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Docker-RU).
 
 ## TLS-сертификаты
 
@@ -239,6 +237,8 @@ sudo m-ui --lang <code>    menu language, e.g. m-ui --lang ru
 Меню поддерживает те же 11 языков, что и панель, и запоминает выбор. Установщик остаётся на английском.
 
 ## Документация
+
+**Docker:** [Установка и обслуживание в Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Docker-RU).
 
 **[Наша Wiki M-UI Fusion](https://github.com/Xenofan-git/M-UI-Fusion/wiki) · [Первая настройка с нуля](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Quick-Start-RU) · [Подписки на узлы](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Subscriptions-RU) · [Балансировщики](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Balancers-RU) · [Smart Health](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Smart-Health-RU) · [Watchdog](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Watchdog-RU)**
 
@@ -468,19 +468,17 @@ The last two commands are for systemd; on OpenRC use rc-service m-ui status and 
 
 [Full installation and recovery guide](docs/INSTALL.en.md) · [Release v1.0.0](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.0) · [Archive checksums](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/SHA256SUMS) · [Linux binary checksums](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/BINARY-SHA256SUMS).
 
-## Docker
+## Docker on Debian/Ubuntu (AMD64 and ARM64)
 
-The Docker image targets Linux amd64 and contains m-ui plus a pinned, checksum-verified Mihomo core. The Compose file uses host networking, so inbound ports added in the panel work without extra port mappings.
+Use a separate installer for Docker, not the native Linux/LXC installer. It pulls `ghcr.io/xenofan-git/m-ui-fusion:v1.0.0` for the host architecture and installs missing dependencies, including Docker Engine. Compose is not required. A working Docker installation is not upgraded or restarted.
 
-```bash
-git clone https://github.com/Xenofan-git/M-UI-Fusion.git
-cd M-UI-Fusion
-cp .env.example .env
-docker compose up -d --build
-docker compose logs m-ui
-```
+~~~bash
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then . /etc/os-release; case "$ID" in debian|ubuntu) ;; *) echo "Install curl and CA certificates with your package manager" >&2; exit 1;; esac; "${admin[@]}" apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 update; "${admin[@]}" apt-get -o DPkg::Lock::Timeout=120 install -y --no-install-recommends --no-upgrade --no-remove curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0/docker-install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f"'
+~~~
 
-If `MUI_PASSWORD` and `MUI_PATH` are empty, the first start generates them and prints the URL and credentials once in the log. Releases publish `ghcr.io/xenofan-git/m-ui-fusion:<tag>` and `latest`; use `docker compose pull` instead of building when the image is available to you. Data lives in the `m-ui-data` and `m-ui-core` volumes; do not run `docker compose down -v` unless you want to delete it.
+This command uses the Docker asset from [release v1.0.0](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.0). If `docker-install.sh` is not listed there yet, wait for publication. Open the full URL from the installer summary and keep the new credentials private. Rerun the command to update, reinstall with a backup, remove while retaining data, or cancel.
+
+[Management, backups, recovery and access](docs/DOCKER.md#english) · [Docker Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Docker-EN).
 
 ## TLS certificates
 
@@ -534,6 +532,8 @@ sudo m-ui --lang <code>    menu language, e.g. m-ui --lang zh-cn
 The menu speaks the same 11 languages as the panel and remembers your choice. The installer stays in English.
 
 ## Documentation
+
+**Docker:** [Installation and maintenance in the Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Docker-EN).
 
 **[Our M-UI Fusion Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Home-EN) · [First setup](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Quick-Start-EN) · [Outbound subscriptions](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Subscriptions-EN) · [Balancers](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Balancers-EN) · [Smart Health](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Smart-Health-EN) · [Watchdog](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Watchdog-EN)**
 

@@ -372,6 +372,11 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	// Never look up or invoke native systemd jobs from a Docker container.
+	if dockerPanelRuntime() {
+		handleDockerPanelUpdate(w, r)
+		return
+	}
 	// Read-only progress does not contact GitHub. It remains meaningful after
 	// the old panel was restarted or release metadata temporarily changed.
 	if r.Method == http.MethodGet && r.URL.Query().Get("progress") != "" {

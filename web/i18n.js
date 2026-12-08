@@ -2006,6 +2006,22 @@ m-ui 界面多语言核心（简体中文 / 繁體中文 / English / 日本語 /
   Object.keys(GENERATED_LOCALES).forEach(function (language) {
     DICT[language] = Object.assign({}, DICT.en, GENERATED_LOCALES[language], LOCALIZED[language] || {});
   });
+  // Docker updates are administered on the host. Untranslated locales
+  // fall back to the English instructions via muiT.
+  Object.assign(DICT.en, {
+    'panelUpdate.dockerAvailable': 'A different verified Docker panel build is available.',
+    'panelUpdate.dockerCurrent': 'The panel binary matches the published Docker build. Changes limited to other image layers are not checked here.',
+    'panelUpdate.dockerAhead': 'This container runs a newer panel than the published stable release. Do not downgrade it automatically.',
+    'panelUpdate.dockerUnavailable': 'Could not verify an update for this Docker build.',
+    'panelUpdate.dockerHost': 'For an installation managed by docker-install.sh, download the official installer from the release, verify it with DOCKER-SHA256SUMS, and run this command on the Docker host. For Compose or a custom deployment, use its own update procedure.'
+  });
+  Object.assign(DICT.ru, {
+    'panelUpdate.dockerAvailable': 'Доступна другая проверенная сборка панели для Docker.',
+    'panelUpdate.dockerCurrent': 'Бинарник панели совпадает с опубликованной Docker-сборкой. Изменения только в других слоях образа здесь не проверяются.',
+    'panelUpdate.dockerAhead': 'В контейнере версия панели новее опубликованной стабильной. Не понижайте версию автоматически.',
+    'panelUpdate.dockerUnavailable': 'Не удалось проверить наличие обновления для этой сборки Docker.',
+    'panelUpdate.dockerHost': 'Если контейнер установлен через docker-install.sh, скачайте официальный установщик из релиза, сверьте его с DOCKER-SHA256SUMS и выполните команду на хосте Docker. Для Compose или другой установки используйте её собственный способ обновления.'
+  });
   // Apply custom tab translations after merging the generated locale catalogs.
   Object.keys(BALANCER_TAB_LABELS).forEach(function (language) {
     var labels = BALANCER_TAB_LABELS[language];
