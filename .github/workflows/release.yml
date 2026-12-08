@@ -264,6 +264,8 @@ jobs:
           echo "Embedded version: $reported_version"
           echo
           install -m 0755 install.sh dist/install.sh
+          install -m 0755 docker-install.sh dist/docker-install.sh
+          (cd dist && sha256sum docker-install.sh > DOCKER-SHA256SUMS)
           install -m 0755 scripts/m-ui.sh dist/m-ui-manager.sh
           install -m 0644 deploy/m-ui.service dist/m-ui.service
           install -m 0755 deploy/m-ui.openrc dist/m-ui.openrc
@@ -284,6 +286,8 @@ jobs:
             dist/SHA256SUMS
             dist/BINARY-SHA256SUMS
             dist/install.sh
+            dist/docker-install.sh
+            dist/DOCKER-SHA256SUMS
             dist/m-ui-manager.sh
             dist/m-ui.service
             dist/m-ui.openrc

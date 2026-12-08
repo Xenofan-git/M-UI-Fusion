@@ -16,6 +16,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: docker-production
+    permissions:
+      contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -35,3 +38,18 @@ jobs:
           build-args: MUI_VERSION=v1.0.0
       - name: Inspect published architectures
         run: docker buildx imagetools inspect ghcr.io/xenofan-git/m-ui-fusion:v1.0.0
+      - name: Verify multi-architecture manifest and publish Docker installer only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          docker buildx imagetools inspect --raw ghcr.io/xenofan-git/m-ui-fusion:v1.0.0 > /tmp/mui-docker-index.json
+          python3 - <<'PYVERIFY'
+          import json
+          index=json.load(open('/tmp/mui-docker-index.json'))
+          arch={x.get('platform',{}).get('architecture') for x in index['manifests'] if x.get('platform',{}).get('os')=='linux'}
+          assert {'amd64','arm64'} <= arch, arch
+          PYVERIFY
+          bash -n docker-install.sh
+          sha256sum docker-install.sh > DOCKER-SHA256SUMS
+          gh release upload v1.0.0 docker-install.sh DOCKER-SHA256SUMS --clobber
