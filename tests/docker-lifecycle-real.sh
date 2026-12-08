@@ -120,6 +120,10 @@ python3 tests/docker-functional.py seed "$work"
 docker start "$name" >/dev/null
 stage=real-fixture
 functionals --watchdog --web-update --import-subscription
+if [[ -n "${MUI_CHROME:-}" ]]; then
+ stage=browser-update
+ node tests/docker-update-browser.cjs "$work/credentials.json"
+fi
 # Force an exit of the exact core PID in the disposable owned test container.
 # Preserve a recoverable panel PID so this verifies watchdog, not Docker restart.
 stage=watchdog-recovery
@@ -147,7 +151,7 @@ functionals
 echo 'PASS: watchdog recovered real terminated Mihomo with unchanged panel process'
 fingerprint >"$work/state.before"
 sha256sum "$root/core/mihomo" "$root/data/ci-panel.crt" "$root/data/ci-panel.key" >"$work/data.before.sha"
-touch "$root/data/ci-state-canary"
+printf "retained synthetic canary\n" >"$root/data/ci-state-canary"
 verify_preserved(){
  fingerprint >"$work/state.now"
  cmp -s "$work/state.before" "$work/state.now"
@@ -196,7 +200,10 @@ echo 'PASS: remove/retain, restore, container restart; separate container and da
 stage=reinstall
 run reinstall --reinstall --local-image
 ! test -e "$root/data/ci-state-canary"
-find "$root/backups" -maxdepth 2 -type f -name '*.tar.gz' -print -quit | grep -q .
+reinstall_snapshot="$(sed -n 's/^Snapshot: //p' "$work/reinstall.log")"
+[[ "$reinstall_snapshot" =~ ^/opt/m-ui-fusion-docker/backups/[0-9-]+[.]tar[.]gz$ ]]
+tar -xOf "$reinstall_snapshot" data/ci-state-canary | grep -Fxq 'retained synthetic canary'
+python3 tests/docker-functional.py fresh "$work" "$work/reinstall.log"
 before_purge=$(container "$name")
 refuse purge-without-confirmation --purge
 [[ "$(container "$name")" == "$before_purge" ]]

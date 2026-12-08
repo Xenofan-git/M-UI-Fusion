@@ -80,3 +80,5 @@ printf 'Disposable cloud VM: %s %s (%s)\n' "$distro" "$arch" "$accel"
 timeout 4500 "$qemu" -machine "$machine" -accel "$accel" -cpu "$cpu" "${args[@]}" 2>&1 | tee "$d/console.log"
 grep -q '^MUI_FRESH_BOOTSTRAP_PASS' "$d/console.log"
 grep -q '^MUI_FRESH_REBOOT_PASS' "$d/console.log"
+
+if [[ "$mode" == candidate ]]; then grep -q '^MUI_FRESH_REGISTRY_FAILURE_PASS' "$d/console.log"; fi

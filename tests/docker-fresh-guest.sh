@@ -79,6 +79,25 @@ WantedBy=multi-user.target
 UNIT
  systemctl daemon-reload
  systemctl enable mui-ci-postboot.service
+ # The registry failure fixture is limited to this disposable, otherwise
+ # unmodified Docker host. Preserve the running panel and prove this is an
+ # actual pull failure, not a local-image test or a stale authentication state.
+ if [[ "$(cat "$payload/install-mode")" == candidate ]]; then
+  stage=registry
+  cp /etc/hosts "$work/hosts.before"
+  sed -i '1i127.0.0.1 ghcr.io' /etc/hosts
+  prior=$(docker inspect --format '{{.Id}} {{.State.Running}} {{.State.StartedAt}}' "$name")
+  rc=0
+  bash "$work/docker-install.sh" --update >"$work/registry.log" 2>&1 || rc=$?
+  cat "$work/hosts.before" > /etc/hosts
+  ((rc != 0))
+  grep -Fxq '[m-ui Docker] ERROR: image download failed; existing installation untouched' "$work/registry.log"
+  [[ "$(docker inspect --format '{{.Id}} {{.State.Running}} {{.State.StartedAt}}' "$name")" == "$prior" ]]
+  python3 "$work/docker-functional.py" snapshot "$work" >"$work/state.after"
+  cmp -s "$work/state.before" "$work/state.after"
+  echo MUI_FRESH_REGISTRY_FAILURE_PASS >/dev/console
+  stage=initial
+ fi
  echo MUI_FRESH_BOOTSTRAP_PASS >/dev/console
  systemctl --no-block reboot
  exit 0

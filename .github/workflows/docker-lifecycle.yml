@@ -9,6 +9,9 @@ on:
       - docker-compose.yml
       - tests/docker-*.sh
       - tests/docker-functional.py
+      - tests/docker-update-browser.cjs
+      - internal/app/**
+      - web/**
       - tests/docker-subscription-canary.yaml
       - tests/docker-dependencies.sh
       - .github/workflows/docker-lifecycle.yml
@@ -36,10 +39,18 @@ jobs:
       - name: Build native candidate
         run: |
           docker buildx build --platform linux/${{ matrix.arch }} --load --build-arg MUI_VERSION=v1.0.0 -t ghcr.io/xenofan-git/m-ui-fusion:v1.0.0 .
+      - name: Prepare real Chromium update-button smoke
+        if: matrix.arch == 'amd64'
+        run: |
+          set -Eeuo pipefail
+          browser="$(command -v google-chrome)"
+          npm install --prefix "$RUNNER_TEMP/mui-browser" --no-audit --no-fund playwright-core@1.58.2
+          echo "MUI_CHROME=$browser" >> "$GITHUB_ENV"
+          echo "MUI_PLAYWRIGHT_CORE=$RUNNER_TEMP/mui-browser/node_modules/playwright-core" >> "$GITHUB_ENV"
       - name: Lifecycle and rollback acceptance
         env:
           MUI_TEST_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: sudo --preserve-env=MUI_TEST_SHA bash tests/docker-lifecycle-real.sh
+        run: sudo --preserve-env=MUI_TEST_SHA,MUI_CHROME,MUI_PLAYWRIGHT_CORE bash tests/docker-lifecycle-real.sh
   fresh-host:
     name: Clean host (${{ matrix.distro }}, ${{ matrix.arch }})
     needs: lifecycle

@@ -104,7 +104,8 @@ def capture_fresh(log):
     pw = re.search(r"^\s*Password:\s*(\w[^\r\n]*)\s*$", Path(log).read_text(), re.MULTILINE | re.IGNORECASE)
     check(pw and pw.group(1).strip().lower() not in ("unchanged", "admin"), "fresh private generated credentials printed")
     CREDS.write_text(json.dumps({"username":settings["username"],"password":pw.group(1).strip()}))
-    panel_login(f"http://127.0.0.1:{PORT}",settings["panelPath"],settings["username"],pw.group(1).strip(),False)
+    installed_port=int(settings["panelListen"].rsplit(":",1)[1])
+    panel_login(f"http://127.0.0.1:{installed_port}",settings["panelPath"],settings["username"],pw.group(1).strip(),False)
     core_version(state)
     print("PASS: real initial panel authentication and Mihomo controller")
 
