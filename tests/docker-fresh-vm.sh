@@ -40,7 +40,15 @@ else
  docker image save "$image" | gzip -1 > "$d/payload/candidate.tar.gz"
  install -m 0644 docker-install.sh "$d/payload/"
 fi
-docker image inspect --format '{{.Id}}' "$image" > "$d/payload/image-id"
+# Daemon image ID semantics differ between containerd and legacy image
+# stores. Verify the archive and the actual running executables byte-for-byte,
+# as well as local tag/container identity inside the guest.
+cid=$(docker create "$image")
+docker cp "$cid:/opt/m-ui/bin/m-ui" "$d/panel.exe"
+docker cp "$cid:/opt/m-ui/bootstrap/mihomo" "$d/core.exe"
+docker rm -v "$cid" >/dev/null
+sha256sum "$d/panel.exe" "$d/core.exe" | cut -d' ' -f1 > "$d/payload/image-files.sha"
+rm -f -- "$d/panel.exe" "$d/core.exe"
 install -m 0644 tests/docker-functional.py tests/docker-fresh-guest.sh "$d/payload/"
 (cd "$d/payload"; sha256sum -- * > SHA256SUMS)
 size=$(du -sm "$d/payload" | cut -f1)
@@ -78,7 +86,8 @@ if [[ -r /dev/kvm && -w /dev/kvm ]]; then
 fi
 printf 'Disposable cloud VM: %s %s (%s)\n' "$distro" "$arch" "$accel"
 timeout 4500 "$qemu" -machine "$machine" -accel "$accel" -cpu "$cpu" "${args[@]}" 2>&1 | tee "$d/console.log"
-grep -q '^MUI_FRESH_BOOTSTRAP_PASS' "$d/console.log"
-grep -q '^MUI_FRESH_REBOOT_PASS' "$d/console.log"
+grep -q 'MUI_FRESH_IMAGE_BYTES_PASS' "$d/console.log"
+grep -q 'MUI_FRESH_BOOTSTRAP_PASS' "$d/console.log"
+grep -q 'MUI_FRESH_REBOOT_PASS' "$d/console.log"
 
-if [[ "$mode" == candidate ]]; then grep -q '^MUI_FRESH_REGISTRY_FAILURE_PASS' "$d/console.log"; fi
+if [[ "$mode" == candidate ]]; then grep -q 'MUI_FRESH_REGISTRY_FAILURE_PASS' "$d/console.log"; fi

@@ -35,7 +35,7 @@ if [[ "$stage" == initial ]]; then
  ! command -v curl >/dev/null
  echo MUI_FRESH_INITIAL_NO_DOCKER_OR_CURL >/dev/console
  mkdir -m 0700 "$work"
- cp "$payload/"{docker-install.sh,docker-functional.py,docker-fresh-guest.sh,image-id} "$work/"
+ cp "$payload/"{docker-install.sh,docker-functional.py,docker-fresh-guest.sh,image-files.sha} "$work/"
  if [[ "$(cat "$payload/install-mode")" == public ]]; then
   # Exact anonymous public artifact: one invocation on a Docker-less host.
   bash "$work/docker-install.sh" --install --port 45203 >"$work/install.log" 2>&1
@@ -59,8 +59,18 @@ if [[ "$stage" == initial ]]; then
  command -v curl >/dev/null
  systemctl is-active --quiet docker
  systemctl is-enabled --quiet docker
- [[ "$(docker inspect --format '{{.Image}} {{.State.Running}}' "$name")" == "$(cat "$work/image-id") true" ]]
- python3 "$work/docker-functional.py" fresh "$work" "$work/install.log"
+ stage=image-identity
+ loaded="$(docker image inspect --format '{{.Id}}' ghcr.io/xenofan-git/m-ui-fusion:v1.0.0)"
+ [[ "$(docker inspect --format '{{.Image}} {{.State.Running}}' "$name")" == "$loaded true" ]]
+ docker exec "$name" sha256sum /opt/m-ui/bin/m-ui /opt/m-ui/core/mihomo | cut -d' ' -f1 > "$work/actual-image-files.sha"
+ cmp "$work/image-files.sha" "$work/actual-image-files.sha"
+ echo MUI_FRESH_IMAGE_BYTES_PASS >/dev/console
+ stage=authenticated-panel
+ if ! python3 "$work/docker-functional.py" fresh "$work" "$work/install.log" >"$work/health.log" 2>&1; then
+  grep '^FAIL: ' "$work/health.log" | grep -viE 'password|token|secret' >/dev/console || true
+  exit 1
+ fi
+ stage=prepare-reboot
  cat /proc/sys/kernel/random/boot_id >"$work/boot-id"
  sha256sum "$root/core/mihomo" >"$work/core.sha"
  python3 "$work/docker-functional.py" snapshot "$work" >"$work/state.before"
