@@ -11,9 +11,20 @@ test ! -e "$root"
 ! docker container inspect "$name-rollback" >/dev/null 2>&1
 work=$(mktemp -d)
 cleanup(){
+ rc=$?
+ if ((rc)); then
+  echo 'Lifecycle test failed; installer stage summaries (credentials redacted):'
+  for log in "$work/"*.log; do
+   [[ -f "$log" ]] || continue
+   printf '%s\n' "--- $(basename "$log") ---"
+   grep -Ei 'ERROR:|failed|rollback|PASS|Result:|Installing missing|Warning:' "$log" | sed -E 's/Password:.*/Password: [redacted]/I' || true
+  done
+  docker inspect --format 'running={{.State.Running}} exit={{.State.ExitCode}} error={{.State.Error}}' "$name" 2>/dev/null || true
+ fi
  bash docker-install.sh --remove >/dev/null 2>&1 || true
  rm -f "$work/"*.log "$work/"*.json "$work/Dockerfile" "$work/"*.sha
  rmdir "$work" || true
+ exit "$rc"
 }
 trap cleanup EXIT
 bash -n docker-install.sh

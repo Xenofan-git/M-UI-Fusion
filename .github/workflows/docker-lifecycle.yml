@@ -8,6 +8,7 @@ on:
       - docker-install.sh
       - docker-compose.yml
       - tests/docker-lifecycle.sh
+      - tests/docker-dependencies.sh
       - .github/workflows/docker-lifecycle.yml
   workflow_dispatch:
   workflow_call:
@@ -27,6 +28,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Dependency decision tests
+        run: bash tests/docker-dependencies.sh
       - uses: docker/setup-buildx-action@v3
       - name: Build native candidate
         run: |

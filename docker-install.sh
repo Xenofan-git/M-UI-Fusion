@@ -2,6 +2,7 @@
 # M-UI Fusion: managed Docker lifecycle. Never manages native installations.
 set -Eeuo pipefail
 umask 077
+export PATH="$PATH:/usr/sbin:/sbin"
 NAME=m-ui-fusion
 ROOT=/opt/m-ui-fusion-docker
 IMAGE=ghcr.io/xenofan-git/m-ui-fusion:v1.0.0
@@ -10,7 +11,8 @@ ACTION= PORT= LOCAL=0
 die(){ echo "[m-ui Docker] ERROR: $*" >&2; exit 1; }
 usage(){ cat <<'EOF'
 Usage: bash docker-install.sh [--install|--update|--remove|--cancel] [--port PORT]
-Requires Docker Engine on Linux (AMD64/ARM64), curl, flock, tar, ss.
+Debian/Ubuntu Linux (AMD64/ARM64): installs missing Docker Engine and utilities.
+Other Linux: requires an existing working Docker Engine and utilities.
 --remove stops/removes only the managed container; retains data/core/backups.
 --update preserves panel settings and Mihomo, snapshots data, rolls back on failure.
 --install creates or restores the managed container; existing data is retained.
@@ -29,8 +31,84 @@ done
 [[ "$ACTION" != cancel ]] || exit 0
 [[ $EUID -eq 0 ]] || die 'run with sudo or as root'
 case "$(uname -m)" in x86_64) ARCH=amd64;; aarch64|arm64) ARCH=arm64;; *) die 'supported architectures: AMD64, ARM64';; esac
-for cmd in docker curl flock tar ss realpath; do command -v "$cmd" >/dev/null || die "install $cmd first"; done
-docker info >/dev/null 2>&1 || die 'Docker daemon is unavailable'
+# BEGIN dependency functions (also exercised by isolated unit tests)
+has_ca_bundle(){
+ [[ -s /etc/ssl/certs/ca-certificates.crt || -s /etc/pki/tls/certs/ca-bundle.crt || -s /etc/ssl/cert.pem ]]
+}
+apt_supported(){
+ [[ -r /etc/os-release ]] && command -v apt-get >/dev/null &&
+ ( . /etc/os-release; [[ "${ID:-}" == debian || "${ID:-}" == ubuntu ]] )
+}
+# Always target this host, not a remote Docker context inherited from the shell.
+has_docker_cli(){ type -P docker >/dev/null; }
+docker(){ command docker --host unix:///var/run/docker.sock "$@"; }
+has_partial_docker(){
+ command -v dockerd >/dev/null || [[ -S /var/run/docker.sock ]] ||
+     { command -v dpkg-query >/dev/null && { dpkg-query -W -f='${db:Status-Status}\n' docker-ce docker-ce-cli containerd.io docker.io moby-engine moby-cli podman-docker 2>/dev/null || true; } | grep -qx installed; }
+}
+start_new_docker(){
+ if command -v systemctl >/dev/null && [[ -d /run/systemd/system ]]; then
+  systemctl enable --now docker || die 'new Docker service could not be enabled/started'
+ elif ! docker info >/dev/null 2>&1; then
+  die 'Docker installed but init system did not start the daemon; start it using the host service manager'
+ fi
+}
+ensure_dependencies(){
+ local cmd pkg new_engine=0
+ local -a packages=()
+ if [[ "$ACTION" == remove ]]; then
+  has_docker_cli || die 'Docker is absent; nothing will be installed during removal; retained files are untouched'
+  command -v flock >/dev/null && command -v realpath >/dev/null || die 'removal needs util-linux and coreutils; no packages installed'
+  docker info >/dev/null 2>&1 || die 'local Docker daemon is unavailable; removal aborted without installing packages'
+  return 0
+ fi
+ for cmd in curl flock tar ss realpath mktemp sed grep date chmod mkdir mv rm rmdir; do
+  command -v "$cmd" >/dev/null && continue
+  case "$cmd" in curl) pkg=curl;; flock) pkg=util-linux;; tar) pkg=tar;; ss) pkg=iproute2;; sed) pkg=sed;; grep) pkg=grep;; *) pkg=coreutils;; esac
+  [[ " ${packages[*]} " == *" $pkg "* ]] || packages+=("$pkg")
+ done
+ has_ca_bundle || packages+=(ca-certificates)
+ if ! has_docker_cli; then
+  # A partial/custom engine is not an invitation to replace its packages.
+  if has_partial_docker; then
+   die 'existing or partial Docker installation detected; repair it without replacing the engine'
+  fi
+  packages+=(docker.io); new_engine=1
+ else
+  docker info >/dev/null 2>&1 || die 'existing local Docker daemon is unavailable; start or repair it manually (no engine replacement)'
+ fi
+ if ((${#packages[@]})); then
+  apt_supported || die "automatic dependency installation supported on Debian/Ubuntu only; missing: ${packages[*]}"
+  printf '[m-ui Docker] Installing missing packages: %s\n' "${packages[*]}"
+  # Signed distribution repositories only. No curl|sh, full upgrade, removals,
+  # third-party repositories or forced Docker daemon restart.
+  apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 update || die 'package index refresh failed'
+  DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=120 install -y --no-install-recommends --no-upgrade --no-remove "${packages[@]}" || die 'dependency installation failed'
+  hash -r
+ fi
+ has_docker_cli || die 'Docker CLI still missing'
+ for cmd in curl flock tar ss realpath mktemp sed grep date chmod mkdir mv rm rmdir; do
+  command -v "$cmd" >/dev/null || die "dependency still missing: $cmd"
+ done
+ has_ca_bundle || die 'CA certificates still missing'
+ if ((new_engine)); then start_new_docker; fi
+ docker info >/dev/null 2>&1 || die 'local Docker daemon unavailable after dependency check'
+}
+# END dependency functions
+
+# Ask before dependency installation on a known managed instance, so Cancel
+# and Remove cannot accidentally install new packages.
+if [[ -z "$ACTION" && -f "$ROOT/.managed" ]]; then
+ printf '%s\n' '1. Update / Обновить (keep data)' '2. Remove / Удалить (keep data)' '0. Cancel / Отмена'
+ [[ -t 0 ]] || die 'specify --update or --remove'
+ read -rp 'Select [0]: ' choice || choice=0
+ case "${choice:-0}" in 1) ACTION=update;; 2) ACTION=remove;; 0) exit 0;; *) die 'invalid choice';; esac
+fi
+# Do not install Docker on top of a running native installation.
+if [[ "$ACTION" != remove ]] && command -v systemctl >/dev/null && systemctl is-active --quiet m-ui; then
+ die 'native m-ui service is active; use a separate host or plan a manual migration'
+fi
+ensure_dependencies
 [[ "$(realpath -m "$ROOT")" == "$ROOT" && ! -L "$ROOT" ]] || die 'unsafe management directory'
 if [[ -e "$ROOT" && ! -f "$ROOT/.managed" ]]; then die 'directory already exists without ownership marker'; fi
 mkdir -p "$ROOT"; chmod 0700 "$ROOT"

@@ -29,8 +29,11 @@ func TestDockerAssetsStayWiredForRelease(t *testing.T) {
 
 	dockerfile := read("Dockerfile")
 	requireText("Dockerfile", dockerfile,
-		"GOOS=linux GOARCH=amd64",
-		"mihomo-linux-amd64-compatible-v${MIHOMO_VERSION}.gz",
+		"GOOS=linux GOARCH=$TARGETARCH",
+		"ARG TARGETARCH",
+		"mihomo-linux-$arch-v${MIHOMO_VERSION}.gz",
+		"amd64) arch=amd64-compatible",
+		"arm64) arch=arm64",
 		"sha256sum --check --strict",
 		"ENTRYPOINT [\"/usr/local/bin/m-ui-entrypoint\"]",
 	)
@@ -57,7 +60,7 @@ func TestDockerAssetsStayWiredForRelease(t *testing.T) {
 		t.Fatalf("docker-compose.yml is invalid YAML: %v", err)
 	}
 	service, ok := compose.Services["m-ui"]
-	if !ok || service.Image != "ghcr.io/xenofan-git/m-ui-fusion:${MUI_IMAGE_TAG:-latest}" || service.Platform != "linux/amd64" || service.NetworkMode != "host" {
+	if !ok || service.Image != "ghcr.io/xenofan-git/m-ui-fusion:${MUI_IMAGE_TAG:-latest}" || service.Platform != "" || service.NetworkMode != "host" {
 		t.Fatalf("unexpected m-ui Compose service: %#v", service)
 	}
 	for _, volume := range []string{"m-ui-data:/opt/m-ui/data", "m-ui-core:/opt/m-ui/core"} {
@@ -86,11 +89,11 @@ func TestDockerAssetsStayWiredForRelease(t *testing.T) {
 	buildPushFound := false
 	for _, step := range dockerJob.Steps {
 		if step.Uses == "docker/build-push-action@v6" {
-			buildPushFound = step.With["platforms"] == "linux/amd64" && step.With["push"] == true
+			buildPushFound = step.With["platforms"] == "linux/amd64,linux/arm64" && step.With["push"] == true
 		}
 	}
 	if !buildPushFound {
-		t.Fatal("the Docker release job must push a linux/amd64 image")
+		t.Fatal("the Docker release job must push linux/amd64 and linux/arm64 images")
 	}
 }
 
@@ -114,25 +117,29 @@ func TestDockerMihomoVersionMatchesEverywhere(t *testing.T) {
 		}
 		return match[1]
 	}
-	sources := map[string][2]*regexp.Regexp{
-		"Dockerfile":                    {regexp.MustCompile(`(?m)^ARG MIHOMO_VERSION=(\S+)$`), regexp.MustCompile(`(?m)^ARG MIHOMO_SHA256=(\S+)$`)},
-		"docker-compose.yml":            {regexp.MustCompile(`MIHOMO_VERSION: \$\{MIHOMO_VERSION:-([^}]+)\}`), regexp.MustCompile(`MIHOMO_SHA256: \$\{MIHOMO_SHA256:-([^}]+)\}`)},
-		".env.example":                  {regexp.MustCompile(`(?m)^MIHOMO_VERSION=(\S+)$`), regexp.MustCompile(`(?m)^MIHOMO_SHA256=(\S+)$`)},
-		".github/workflows/release.yml": {regexp.MustCompile(`(?m)^\s+MIHOMO_VERSION=(\S+)$`), regexp.MustCompile(`(?m)^\s+MIHOMO_SHA256=(\S+)$`)},
+	sources := map[string]*regexp.Regexp{
+		"Dockerfile":                    regexp.MustCompile(`(?m)^ARG MIHOMO_VERSION=(\S+)$`),
+		"docker-compose.yml":            regexp.MustCompile(`MIHOMO_VERSION: \$\{MIHOMO_VERSION:-([^}]+)\}`),
+		".env.example":                  regexp.MustCompile(`(?m)^MIHOMO_VERSION=(\S+)$`),
+		".github/workflows/release.yml": regexp.MustCompile(`(?m)^\s+MIHOMO_VERSION=(\S+)$`),
 	}
-	wantVersion, wantSHA := "", ""
-	for _, name := range []string{"Dockerfile", "docker-compose.yml", ".env.example", ".github/workflows/release.yml"} {
-		content := read(name)
-		version, sha := value(name, content, sources[name][0]), value(name, content, sources[name][1])
-		if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(sha) {
-			t.Fatalf("%s: MIHOMO_SHA256 %q is not a sha256 hex digest", name, sha)
+	dockerfile := read("Dockerfile")
+	wantVersion := value("Dockerfile", dockerfile, sources["Dockerfile"])
+	for name, pattern := range sources {
+		if got := value(name, read(name), pattern); got != wantVersion {
+			t.Fatalf("%s pins Mihomo %s; Dockerfile pins %s", name, got, wantVersion)
 		}
-		if wantVersion == "" {
-			wantVersion, wantSHA = version, sha
-			continue
+	}
+	// The Dockerfile is the single source of truth for architecture hashes.
+	hashes := map[string]string{}
+	for _, arch := range []string{"AMD64", "ARM64"} {
+		hash := value("Dockerfile", dockerfile, regexp.MustCompile(`(?m)^ARG MIHOMO_SHA256_`+arch+`=(\S+)$`))
+		if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(hash) {
+			t.Fatalf("invalid Mihomo digest for %s", arch)
 		}
-		if version != wantVersion || sha != wantSHA {
-			t.Fatalf("%s pins Mihomo %s (%s…), Dockerfile pins %s (%s…)", name, version, sha[:12], wantVersion, wantSHA[:12])
-		}
+		hashes[arch] = hash
+	}
+	if hashes["AMD64"] == hashes["ARM64"] {
+		t.Fatal("Mihomo architecture hashes must differ")
 	}
 }
