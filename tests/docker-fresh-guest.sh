@@ -15,7 +15,12 @@ failure(){
  if ((rc)); then
   printf 'MUI_FRESH_FAILURE stage=%s rc=%s\n' "$stage" "$rc" >/dev/console
   # The installer and credential outputs stay private in the guest.
-  systemctl is-active docker || true
+  systemctl is-active docker >/dev/console || true
+  for f in "$work/bootstrap.log" "$work/image-load.log" "$work/install.log"; do
+   [[ -f "$f" ]] || continue
+   grep -Ei 'No such (image|object)|ERROR:|failed:|unsupported|invalid|rollback|^Loaded image:' "$f" | grep -Eiv 'password|token|secret|Authorization' | tail -15 >/dev/console || true
+  done
+  journalctl -b -u docker --no-pager -o cat | grep -Ei 'failed|error|daemon has completed initialization' | grep -Eiv 'password|token|secret|Authorization' | tail -18 >/dev/console || true
   docker inspect --format 'running={{.State.Running}} exit={{.State.ExitCode}} image={{.Image}}' "$name" 2>/dev/null || true
   systemctl --no-block poweroff
  fi
@@ -31,19 +36,26 @@ if [[ "$stage" == initial ]]; then
  echo MUI_FRESH_INITIAL_NO_DOCKER_OR_CURL >/dev/console
  mkdir -m 0700 "$work"
  cp "$payload/"{docker-install.sh,docker-functional.py,docker-fresh-guest.sh,image-id} "$work/"
- # Use the actual built candidate, not whatever stable tag is public at this
- # point. Distro Docker starts normally; this isolated one-time hook seeds
- # its real image store with a SHA-verified offline file, before the installer
- # resolves --local-image. The normal installer and APT path are not stubbed.
- mkdir -p /etc/systemd/system/docker.service.d
- cat > /etc/systemd/system/docker.service.d/99-mui-ci-image.conf <<'UNIT'
-[Service]
-ExecStartPost=/usr/bin/docker -H unix:///var/run/docker.sock image load -i /var/lib/mui-ci-payload/candidate.tar.gz
-UNIT
- systemctl daemon-reload
- bash "$work/docker-install.sh" --install --local-image --port 45203 >"$work/install.log" 2>&1
- rm /etc/systemd/system/docker.service.d/99-mui-ci-image.conf
- systemctl daemon-reload
+ if [[ "$(cat "$payload/install-mode")" == public ]]; then
+  # Exact anonymous public artifact: one invocation on a Docker-less host.
+  bash "$work/docker-install.sh" --install --port 45203 >"$work/install.log" 2>&1
+ else
+  # The unpublished candidate is not in GHCR yet. Invoke the unchanged
+  # installer initially with its no-pull test switch: it must install and start
+  # the real distro Docker Engine, then fail only when resolving the absent
+  # image. Load the checksum-verified architecture image without any config
+  # overrides or systemd hooks and invoke it again.
+  if bash "$work/docker-install.sh" --install --local-image --port 45203 >"$work/bootstrap.log" 2>&1; then
+   echo 'Unexpected success before the candidate was loaded' >&2
+   exit 1
+  fi
+  docker info >/dev/null
+  ! docker container inspect "$name" >/dev/null 2>&1
+  ! docker image inspect ghcr.io/xenofan-git/m-ui-fusion:v1.0.0 >/dev/null 2>&1
+  grep -Ei 'required|No such image|No such object' "$work/bootstrap.log" | grep -Eiq 'No such (image|object)'
+  docker image load -i "$payload/candidate.tar.gz" >"$work/image-load.log" 2>&1
+  bash "$work/docker-install.sh" --install --local-image --port 45203 >"$work/install.log" 2>&1
+ fi
  command -v curl >/dev/null
  systemctl is-active --quiet docker
  systemctl is-enabled --quiet docker

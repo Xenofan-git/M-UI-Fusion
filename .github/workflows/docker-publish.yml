@@ -122,3 +122,22 @@ jobs:
           path: |
             docker-digests.tsv
             DOCKER-SHA256SUMS
+  verify-public-native:
+    name: Public clean install (${{ matrix.arch }})
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            distro: debian13
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            distro: ubuntu2404
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install public release once on a Docker-less machine and reboot
+        run: bash tests/docker-fresh-vm.sh "${{ matrix.arch }}" "${{ matrix.distro }}" public

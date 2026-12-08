@@ -4,7 +4,8 @@
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
-arch=${1:?}; distro=${2:?}
+arch=${1:?}; distro=${2:?}; mode=${3:-candidate}
+[[ "$mode" == candidate || "$mode" == public ]]
 image=ghcr.io/xenofan-git/m-ui-fusion:v1.0.0
 d="$RUNNER_TEMP/mui-docker-$arch-$distro"
 mkdir -p "$d"
@@ -25,9 +26,22 @@ curl -fsSL --retry 3 "$url/$disk" -o "$d/$disk"
 (cd "$d"; awk -v n="$disk" '$2==n || $2=="*"n {print $1"  "n; found++}END{if(found!=1)exit 1}' "$sums" | "$check" -c -)
 qemu-img create -f qcow2 -F qcow2 -b "$d/$disk" "$d/run.qcow2" 18G
 mkdir "$d/payload"
-docker image save "$image" | gzip -1 > "$d/payload/candidate.tar.gz"
-docker inspect --format '{{.Id}}' "$image" > "$d/payload/image-id"
-install -m 0644 docker-install.sh tests/docker-functional.py tests/docker-fresh-guest.sh "$d/payload/"
+printf '%s\n' "$mode" > "$d/payload/install-mode"
+if [[ "$mode" == public ]]; then
+ base=https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0
+ cfg=$(mktemp -d)
+ trap 'rm -rf "$cfg"' EXIT
+ docker --config "$cfg" pull --platform "linux/$arch" "$image"
+ for asset in docker-install.sh DOCKER-SHA256SUMS; do
+  curl -fsSL --proto '=https' --proto-redir '=https' --retry 4 "$base/$asset" -o "$d/payload/$asset"
+ done
+ (cd "$d/payload"; grep -E '^[0-9a-f]{64}  docker-install[.]sh$' DOCKER-SHA256SUMS | sha256sum --strict -c -)
+else
+ docker image save "$image" | gzip -1 > "$d/payload/candidate.tar.gz"
+ install -m 0644 docker-install.sh "$d/payload/"
+fi
+docker image inspect --format '{{.Id}}' "$image" > "$d/payload/image-id"
+install -m 0644 tests/docker-functional.py tests/docker-fresh-guest.sh "$d/payload/"
 (cd "$d/payload"; sha256sum -- * > SHA256SUMS)
 size=$(du -sm "$d/payload" | cut -f1)
 truncate -s "$((size+80))M" "$d/payload.ext4"
