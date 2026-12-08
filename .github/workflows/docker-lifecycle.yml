@@ -1,0 +1,34 @@
+name: Docker lifecycle acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - docker/**
+      - docker-install.sh
+      - docker-compose.yml
+      - tests/docker-lifecycle.sh
+      - .github/workflows/docker-lifecycle.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build native candidate
+        run: |
+          docker buildx build --platform linux/${{ matrix.arch }} --load --build-arg MUI_VERSION=v1.0.0 -t ghcr.io/xenofan-git/m-ui-fusion:v1.0.0 .
+      - name: Lifecycle and rollback acceptance
+        run: sudo bash tests/docker-lifecycle.sh

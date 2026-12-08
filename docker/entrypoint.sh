@@ -56,13 +56,11 @@ if [ ! -f "$DATA_DIR/state.json" ]; then
     echo "  Password: $password"
     echo
 else
-    # Container networking requires an externally reachable listen address.
-    # CorePath is also pinned to the persistent core volume so in-panel Mihomo
-    # updates survive image replacement. All other saved settings are retained.
+    # Pin only the core path. Preserve the existing listen address, TLS,
+    # credentials and all other saved settings on container replacement.
     "$MUI_BIN" configure \
         --data-dir "$DATA_DIR" \
-        --core-path "$CORE_PATH" \
-        --listen-ip "$LISTEN_IP" >/dev/null
+        --core-path "$CORE_PATH" >/dev/null
 fi
 
 cd /opt/m-ui
