@@ -28,6 +28,8 @@ func runCLI(args []string) (bool, error) {
 		return true, runConfigureCLI(args[1:])
 	case "settings":
 		return true, runSettingsCLI(args[1:])
+	case "docker-core-health":
+		return true, runDockerCoreHealth(args[1:])
 	case "help", "--help", "-h":
 		printCLIUsage(os.Stdout)
 		return true, nil

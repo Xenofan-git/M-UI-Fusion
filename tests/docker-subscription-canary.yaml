@@ -1,0 +1,4 @@
+# Synthetic Docker CI fixture; all servers are within the disposable runner.
+proxies:
+  - {name: "ci-keep", type: http, server: 127.0.0.1, port: 45207}
+  - {name: "ci-drop", type: http, server: 127.0.0.1, port: 45209}

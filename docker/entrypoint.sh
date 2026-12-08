@@ -30,10 +30,15 @@ fi
 if [ ! -f "$DATA_DIR/state.json" ]; then
     username=${MUI_USERNAME:-admin}
     password=${MUI_PASSWORD:-}
+    setup_file="$DATA_DIR/.docker-initial-password"
+    if [ -f "$setup_file" ]; then
+        IFS= read -r password < "$setup_file"
+    fi
     panel_path=${MUI_PATH:-}
 
     if [ -z "$password" ]; then
         password=$(random_hex 16)
+        (umask 077; set -C; printf "%s\n" "$password" > "$setup_file")
     fi
     if [ -z "$panel_path" ]; then
         panel_path="/$(random_hex 8)/"
@@ -53,16 +58,31 @@ if [ ! -f "$DATA_DIR/state.json" ]; then
     echo "m-ui was initialized. Save these values now:"
     echo "  URL:      http://<server-ip>:${PANEL_PORT}${panel_path}"
     echo "  Username: $username"
-    echo "  Password: $password"
+    echo "  Password: supplied by the installer, MUI_PASSWORD, or the private bootstrap file"
     echo
 else
-    # Container networking requires an externally reachable listen address.
-    # CorePath is also pinned to the persistent core volume so in-panel Mihomo
-    # updates survive image replacement. All other saved settings are retained.
+    # Do not silently downgrade an existing HTTPS panel if the cert/key were
+    # mounted only in the old container or are no longer valid.
+    settings=$("$MUI_BIN" settings --data-dir "$DATA_DIR")
+    cert=$(printf '%s\n' "$settings" | sed -n 's/^cert-file: //p')
+    key=$(printf '%s\n' "$settings" | sed -n 's/^key-file: //p')
+    if [ -n "$cert$key" ]; then
+        if [ "${MUI_MANAGED_DOCKER:-0}" = 1 ]; then
+            cert_real=$(realpath -e -- "$cert") || exit 1
+            key_real=$(realpath -e -- "$key") || exit 1
+            case "$cert_real" in "$DATA_DIR"/*) ;; *) echo "Managed Docker TLS certificate is outside persistent data" >&2; exit 1;; esac
+            case "$key_real" in "$DATA_DIR"/*) ;; *) echo "Managed Docker TLS key is outside persistent data" >&2; exit 1;; esac
+        fi
+        if ! printf '%s\n' "$settings" | grep -Fxq 'tls: enabled'; then
+            echo "Configured TLS files are missing or invalid; refusing HTTP fallback" >&2
+            exit 1
+        fi
+    fi
+    # Pin only the core path. Preserve the existing listen address, TLS,
+    # credentials and all other saved settings on container replacement.
     "$MUI_BIN" configure \
         --data-dir "$DATA_DIR" \
-        --core-path "$CORE_PATH" \
-        --listen-ip "$LISTEN_IP" >/dev/null
+        --core-path "$CORE_PATH" >/dev/null
 fi
 
 cd /opt/m-ui

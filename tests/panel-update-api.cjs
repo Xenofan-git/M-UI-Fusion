@@ -113,5 +113,17 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
   answer=true;results.push({job:'succeeded',current:'v1.0.1',currentBinarySHA256:sha});
   await click({latest:'v1.0.1',newer:true,canInstall:true,binarySHA256:sha});
   assert.deepEqual(request(),{tag:'v1.0.1',jobID:id,binarySHA256:sha});assert.equal(page.state(),'succeeded');
+  await click({updateMode:'docker',dockerStatus:'available',...different,canInstall:true});
+  assert.equal(calls[0][0],'confirm');
+  assert.match(calls[0][1],/dockerAvailable/);
+  assert.match(calls[0][1],/sudo bash .\/docker-install\.sh --update/);
+  assert.match(calls.find(c=>c[0]==='open')[1],/releases\/tag\/v1\.0\.0$/);
+  assert(!request(),'Docker must never send a native update POST');
+  await click({updateMode:'docker',dockerStatus:'current'});
+  assert.equal(calls[0][0],'alert'); assert.match(calls[0][1],/dockerCurrent/); assert(!request());
+  await click({updateMode:'docker',dockerStatus:'unavailable',latest:''});
+  assert.match(calls[0][1],/dockerUnavailable/);
+  assert.equal(calls.find(c=>c[0]==='open')[1],'https://github.com/Xenofan-git/M-UI-Fusion/releases');
+  assert(!request());
   console.log('PASS: update API, browser progress, cancel, reload/reauth, failure, job+hash success and no reoffer');
 })().catch(e=>{console.error(e);process.exit(1);});

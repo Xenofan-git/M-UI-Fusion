@@ -10,8 +10,9 @@ RUN go mod download
 COPY . .
 
 ARG MUI_VERSION=dev
+ARG TARGETARCH
 
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH \
     go build \
       -buildvcs=false \
       -trimpath \
@@ -20,21 +21,24 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
       .
 
 
-FROM debian:bookworm-slim AS mihomo-download
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS mihomo-download
 
 ARG MIHOMO_VERSION=1.19.34
-ARG MIHOMO_SHA256=2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06
+ARG TARGETARCH
+ARG MIHOMO_SHA256_AMD64=2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06
+ARG MIHOMO_SHA256_ARM64=daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl gzip \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
-    archive="mihomo-linux-amd64-compatible-v${MIHOMO_VERSION}.gz"; \
+    case "$TARGETARCH" in amd64) arch=amd64-compatible; hash="$MIHOMO_SHA256_AMD64";; arm64) arch=arm64; hash="$MIHOMO_SHA256_ARM64";; *) exit 1;; esac; \
+    archive="mihomo-linux-$arch-v${MIHOMO_VERSION}.gz"; \
     curl --fail --location --retry 3 \
       "https://github.com/MetaCubeX/mihomo/releases/download/v${MIHOMO_VERSION}/${archive}" \
       --output "/tmp/${archive}"; \
-    echo "${MIHOMO_SHA256}  /tmp/${archive}" | sha256sum --check --strict; \
+    echo "$hash  /tmp/${archive}" | sha256sum --check --strict; \
     gzip --decompress "/tmp/${archive}"; \
     mv "/tmp/${archive%.gz}" /tmp/mihomo; \
     chmod 0755 /tmp/mihomo
@@ -48,7 +52,8 @@ LABEL org.opencontainers.image.title="M-UI Fusion" \
       org.opencontainers.image.description="Mihomo management panel with subscriptions, balancers, routing, and Sniffer" \
       org.opencontainers.image.source="https://github.com/Xenofan-git/M-UI-Fusion" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
-      org.opencontainers.image.version="${MUI_VERSION}"
+      org.opencontainers.image.version="${MUI_VERSION}" \
+      io.m-ui-fusion.lifecycle="v1"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \
@@ -68,6 +73,7 @@ RUN chmod 0755 \
       /usr/local/bin/m-ui-entrypoint
 
 ENV TZ=UTC \
+    MUI_RUNTIME=docker \
     MUI_DATA_DIR=/opt/m-ui/data \
     MUI_CORE_PATH=/opt/m-ui/core/mihomo
 

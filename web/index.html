@@ -1826,7 +1826,21 @@
       button.disabled=true;
       try{
         const info=await api('/api/panel/update');
-        const versionText=muiT('panelUpdate.versions',{current:info.current,latest:info.latest});
+        const versionText=muiT('panelUpdate.versions',{current:info.current,latest:info.latest||'—'});
+        if(info.updateMode==='docker'){
+          const title=muiT('topbar.panelUpdate');
+          if(info.dockerStatus==='current'||info.dockerStatus==='ahead'){
+            const key=info.dockerStatus==='current'?'panelUpdate.dockerCurrent':'panelUpdate.dockerAhead';
+            await muiAlert(muiT(key)+'\n\n'+versionText,{title,success:true});
+            return;
+          }
+          const key=info.dockerStatus==='available'?'panelUpdate.dockerAvailable':'panelUpdate.dockerUnavailable';
+          if(await muiConfirm(muiT(key)+'\n\n'+versionText+'\n\n'+muiT('panelUpdate.dockerHost')+'\nsudo bash ./docker-install.sh --update',{title,confirmText:muiT('panelUpdate.release')})){
+            const releases='https://github.com/Xenofan-git/M-UI-Fusion/releases';
+            window.open(info.latest?releases+'/tag/'+encodeURIComponent(info.latest):releases,'_blank','noopener,noreferrer');
+          }
+          return;
+        }
         if(info.job==='running'){toast(muiT('panelUpdate.started'));return;}
         const replacing=info.canReplace===true&&!info.newer;
         if(info.job==='failed'){toast(muiT('panelUpdate.failed'),true);if(!info.newer&&!replacing)return;}

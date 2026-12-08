@@ -1,0 +1,143 @@
+name: Publish tested Docker image
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: m-ui-fusion-docker-production
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker-lifecycle.yml
+  publish:
+    needs: acceptance
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: docker-production
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build candidate without changing stable tags
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/xenofan-git/m-ui-fusion:tested-${{ github.sha }}
+          build-args: MUI_VERSION=v1.0.0
+      - name: Verify the exact candidate by digest, anonymously
+        env:
+          INDEX: ${{ steps.build.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$INDEX" =~ ^sha256:[0-9a-f]{64}$ ]]
+          repo=ghcr.io/xenofan-git/m-ui-fusion
+          cfg=$(mktemp -d)
+          trap 'rm -rf "$cfg"' EXIT
+          export DOCKER_CONFIG="$cfg"
+          # Registry credential helper is intentionally not set.
+          docker manifest inspect "$repo@$INDEX" > index.json
+          python3 - <<'PY'
+          import json, re
+          index=json.load(open("index.json"))
+          rows={}
+          for item in index["manifests"]:
+              p=item.get("platform",{})
+              if p.get("os") != "linux" or p.get("architecture") not in {"amd64","arm64"}:
+                  continue
+              arch=p["architecture"]
+              assert arch not in rows and re.fullmatch(r"sha256:[0-9a-f]{64}", item["digest"])
+              rows[arch]=item["digest"]
+          assert set(rows)=={"amd64","arm64"}, rows
+          with open("docker-digests.tsv","w") as f:
+              for arch, digest in sorted(rows.items()):
+                  print(arch, digest, sep="\t", file=f)
+          PY
+          bash -n docker-install.sh
+          sha256sum docker-install.sh > DOCKER-SHA256SUMS
+          while IFS=$'\t' read -r arch digest; do
+            docker pull --platform "linux/$arch" "$repo@$digest"
+            cid=$(docker create --platform "linux/$arch" "$repo@$digest")
+            docker cp "$cid:/opt/m-ui/bin/m-ui" "m-ui-docker-linux-$arch"
+            docker rm "$cid"
+            sha256sum "m-ui-docker-linux-$arch" >> DOCKER-SHA256SUMS
+          done < docker-digests.tsv
+          echo "index $INDEX"; cat docker-digests.tsv
+      - name: Promote the verified index and upload Docker-only assets
+        env:
+          INDEX: ${{ steps.build.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          repo=ghcr.io/xenofan-git/m-ui-fusion
+          # Refuse to create a release or move a Git tag.
+          gh release view v1.0.0 --json tagName --jq .tagName | grep -Fx v1.0.0
+          docker buildx imagetools create --tag "$repo:v1.0.0" --tag "$repo:latest" "$repo@$INDEX"
+          gh release upload v1.0.0 docker-install.sh DOCKER-SHA256SUMS --clobber
+      - name: Verify public assets, tags and managed install
+        env:
+          INDEX: ${{ steps.build.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          repo=ghcr.io/xenofan-git/m-ui-fusion
+          cfg=$(mktemp -d)
+          work=$(mktemp -d)
+          trap 'rm -rf "$cfg" "$work"' EXIT
+          export DOCKER_CONFIG="$cfg"
+          for tag in v1.0.0 latest; do
+            docker manifest inspect --verbose "$repo:$tag" > "$work/$tag.json"
+            docker manifest inspect "$repo:$tag" | python3 -c 'import json,sys; print("\n".join(sorted(x["digest"] for x in json.load(sys.stdin)["manifests"] if x.get("platform",{}).get("os")=="linux" and x["platform"]["architecture"] in {"amd64","arm64"})))' > "$work/$tag.children"
+            cut -f2 docker-digests.tsv | sort | cmp - "$work/$tag.children"
+          done
+          url=https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 4 "$url/docker-install.sh" -o "$work/docker-install.sh"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 4 "$url/DOCKER-SHA256SUMS" -o "$work/DOCKER-SHA256SUMS"
+          cmp docker-install.sh "$work/docker-install.sh"
+          cmp DOCKER-SHA256SUMS "$work/DOCKER-SHA256SUMS"
+          cd "$work"
+          grep -E '^[0-9a-f]{64}  docker-install[.]sh$' DOCKER-SHA256SUMS | sha256sum -c -
+          sudo env DOCKER_CONFIG="$cfg" bash docker-install.sh --install > install.private.log 2>&1 || { grep -E 'ERROR:|rollback|PASS' install.private.log || true; exit 1; }
+          grep -F 'Local login page: PASS' install.private.log
+          grep -F 'Mihomo API (authenticated): PASS' install.private.log
+          grep -F 'Initial login: PASS' install.private.log
+          sudo bash docker-install.sh --purge --confirm-purge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-publication-digests
+          path: |
+            docker-digests.tsv
+            DOCKER-SHA256SUMS
+  verify-public-native:
+    name: Public clean install (${{ matrix.arch }})
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            distro: debian13
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            distro: ubuntu2404
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install public release once on a Docker-less machine and reboot
+        run: bash tests/docker-fresh-vm.sh "${{ matrix.arch }}" "${{ matrix.distro }}" public
