@@ -26,12 +26,16 @@ def request(opener, base, path, body=None, headers=None, timeout=7):
     h.update(headers or {})
     req = urllib.request.Request(base + path, data=body, headers=h)
     try:
-        rsp = opener.open(req, timeout=timeout)
-    except urllib.error.HTTPError as error:
-        rsp = error
-    with rsp:
-        code = rsp.getcode()
-        data = rsp.read(8 * 1024 * 1024)
+        try:
+            rsp = opener.open(req, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            rsp = error
+        with rsp:
+            code = rsp.getcode()
+            data = rsp.read(8 * 1024 * 1024)
+    except (OSError, TimeoutError) as error:
+        # Never print a URL, exception text, request JSON or secrets on CI.
+        raise SystemExit("FAIL: transport did not complete (" + type(error).__name__ + ")") from None
     try:
         data = json.loads(data)
     except (ValueError, UnicodeDecodeError):
@@ -44,27 +48,27 @@ def panel_opener(tls):
         args.append(urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(CERT))))
     return urllib.request.build_opener(*args)
 
-def panel_login(base, panel_path, username, password, tls):
+def panel_login(base, panel_path, username, password, tls, timeout=7):
     op = panel_opener(tls)
-    code, body = request(op, base, panel_path + "login")
+    code, body = request(op, base, panel_path + "login", timeout=timeout)
     check(code == 200 and isinstance(body, bytes) and b'login-form' in body, "real panel login page")
-    code, _ = request(op, base, panel_path + "api/state")
+    code, _ = request(op, base, panel_path + "api/state", timeout=timeout)
     check(code == 401, "unauthenticated panel read denied")
-    code, _ = request(op, base, panel_path + "api/auth/login", {"username": username, "password": password+"-wrong"})
+    code, _ = request(op, base, panel_path + "api/auth/login", {"username": username, "password": password+"-wrong"}, timeout=timeout)
     check(code == 401, "wrong panel password denied")
-    code, body = request(op, base, panel_path + "api/auth/login", {"username": username, "password": password})
+    code, body = request(op, base, panel_path + "api/auth/login", {"username": username, "password": password}, timeout=timeout)
     check(code == 200 and body.get("success", body.get("ok", False)), "real panel login")
-    code, body = request(op, base, panel_path + "api/state")
+    code, body = request(op, base, panel_path + "api/state", timeout=timeout)
     check(code == 200 and body.get("data",{}).get("running") is True, "authorized Mihomo running via panel")
     return op, body["data"]
 
-def core_version(state):
+def core_version(state, timeout=7):
     address = state["settings"]["apiAddress"]
     secret = state["settings"]["apiSecret"]
     op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    status, _ = request(op, "http://" + address, "/version")
+    status, _ = request(op, "http://" + address, "/version", timeout=timeout)
     check(status == 401, "Mihomo /version rejects unauthenticated requests")
-    status, data = request(op, "http://" + address, "/version", headers={"Authorization":"Bearer " + secret})
+    status, data = request(op, "http://" + address, "/version", headers={"Authorization":"Bearer " + secret}, timeout=timeout)
     check(status == 200 and bool(data.get("version")), "real authorized Mihomo /version")
 
 def seed():
@@ -105,8 +109,8 @@ def capture_fresh(log):
     check(pw and pw.group(1).strip().lower() not in ("unchanged", "admin"), "fresh private generated credentials printed")
     CREDS.write_text(json.dumps({"username":settings["username"],"password":pw.group(1).strip()}))
     installed_port=int(settings["panelListen"].rsplit(":",1)[1])
-    panel_login(f"http://127.0.0.1:{installed_port}",settings["panelPath"],settings["username"],pw.group(1).strip(),False)
-    core_version(state)
+    panel_login(f"http://127.0.0.1:{installed_port}",settings["panelPath"],settings["username"],pw.group(1).strip(),False,timeout=30)
+    core_version(state,timeout=30)
     print("PASS: real initial panel authentication and Mihomo controller")
 
 def proxy_call(kind, port, password=None, host="ci-route.invalid"):

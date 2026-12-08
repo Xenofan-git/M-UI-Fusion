@@ -67,7 +67,7 @@ if [[ "$stage" == initial ]]; then
  echo MUI_FRESH_IMAGE_BYTES_PASS >/dev/console
  stage=authenticated-panel
  if ! python3 "$work/docker-functional.py" fresh "$work" "$work/install.log" >"$work/health.log" 2>&1; then
-  grep '^FAIL: ' "$work/health.log" | grep -viE 'password|token|secret' >/dev/console || true
+  grep -E '^FAIL: [a-zA-Z0-9 ()/_.-]+$' "$work/health.log"  >/dev/console || true
   exit 1
  fi
  stage=prepare-reboot
@@ -124,6 +124,9 @@ for i in {1..25}; do
  if python3 "$work/docker-functional.py" fresh "$work" "$work/install.log" >"$work/reboot-auth.log" 2>&1; then ok=1; break; fi
  sleep 2
 done
-((ok))
+if ((!ok)); then
+ grep -E '^FAIL: [a-zA-Z0-9 ()/_.-]+$' "$work/reboot-auth.log" >/dev/console || true
+ exit 1
+fi
 echo MUI_FRESH_REBOOT_PASS >/dev/console
 systemctl --no-block poweroff
