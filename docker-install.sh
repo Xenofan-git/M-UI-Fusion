@@ -242,7 +242,7 @@ for ((i=0;i<35;i++)); do
     probe=panel-http
     if [[ "$tls" == enabled || "$tls" == disabled ]]; then
      if code="$(curl -sS --noproxy '*' --connect-timeout 1 --max-time 2 --max-filesize 1048576 "${args[@]}" -o "$tmp/login.html" -w '%{http_code}' "$scheme://$host:$port${path}login" 2>/dev/null)" &&
-      [[ "$code" == 200 ]] && grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html" && { probe=mihomo-process; docker top "$NAME" -eo comm | grep -Eq '^mihomo[[:space:]]*$'; }; then ready=1; break; fi
+      [[ "$code" == 200 ]] && grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html" && { probe=mihomo-process; docker top "$NAME" -eo pid,comm | grep -Eq '^[[:space:]]*[0-9]+[[:space:]]+mihomo[[:space:]]*$'; }; then ready=1; break; fi
     fi
    fi
   fi
@@ -253,7 +253,7 @@ if ((!ready)); then
  state=missing; [[ ! -s "$ROOT/data/state.json" ]] || state=present
  runtime="$(docker inspect --format 'running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' "$NAME" 2>/dev/null || echo unknown)"
  markers=no; { grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html"; } 2>/dev/null && markers=yes
- comm="$(docker top "$NAME" -eo comm 2>/dev/null | sed -n '2,5p' | tr '\n' ',' || true)"
+ comm="$(docker top "$NAME" -eo pid,comm 2>/dev/null | sed -n '2,5p' | tr '\n' ',' || true)"
  die "readiness: stage=$probe state=$state $runtime http=${code:-none} login_markers=$markers process_names=$comm"
 fi
 [[ "$(docker inspect --format '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}} {{.Image}}' "$NAME")" == "true unless-stopped $target" ]] || die 'container identity/state verification failed'
