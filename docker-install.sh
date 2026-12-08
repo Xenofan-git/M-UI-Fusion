@@ -225,9 +225,11 @@ candidate=1
 docker start "$NAME" >/dev/null
 # Read settings from a private temporary copy, not the live state.
 ready=0
+probe=state-or-container
 for ((i=0;i<35;i++)); do
  if [[ -s "$ROOT/data/state.json" ]] && [[ "$(docker inspect --format '{{.State.Running}}' "$NAME")" == true ]]; then
   if settings="$(docker exec "$NAME" sh -ec 'd=$(mktemp -d); trap "rm -rf -- \"$d\"" EXIT; cp /opt/m-ui/data/state.json "$d/state.json"; /opt/m-ui/bin/m-ui settings --data-dir "$d"' 2>/dev/null)"; then
+   probe=settings-fields
    listen="$(sed -n 's/^listen-ip: //p' <<<"$settings")"
    port="$(sed -n 's/^port: //p' <<<"$settings")"
    path="$(sed -n 's/^path: //p' <<<"$settings")"
@@ -237,16 +239,23 @@ for ((i=0;i<35;i++)); do
     host="$listen"; case "$host" in ''|0.0.0.0) host=127.0.0.1;; ::) host='[::1]';; *:*) host="[$host]";; esac
     scheme=http; args=()
     if [[ "$tls" == enabled ]]; then scheme=https; args+=(--insecure); fi
+    probe=panel-http
     if [[ "$tls" == enabled || "$tls" == disabled ]]; then
      if code="$(curl -sS --noproxy '*' --connect-timeout 1 --max-time 2 --max-filesize 1048576 "${args[@]}" -o "$tmp/login.html" -w '%{http_code}' "$scheme://$host:$port${path}login" 2>/dev/null)" &&
-      [[ "$code" == 200 ]] && grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html" && docker top "$NAME" -eo comm | grep -Eq '^mihomo[[:space:]]*$'; then ready=1; break; fi
+      [[ "$code" == 200 ]] && grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html" && { probe=mihomo-process; docker top "$NAME" -eo comm | grep -Eq '^mihomo[[:space:]]*$'; }; then ready=1; break; fi
     fi
    fi
   fi
  fi
  sleep 1
 done
-((ready)) || die 'login or Mihomo readiness failed'
+if ((!ready)); then
+ state=missing; [[ ! -s "$ROOT/data/state.json" ]] || state=present
+ runtime="$(docker inspect --format 'running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' "$NAME" 2>/dev/null || echo unknown)"
+ markers=no; { grep -Fq 'id="login-form"' "$tmp/login.html" && grep -Fq 'id="username"' "$tmp/login.html" && grep -Fq 'id="password"' "$tmp/login.html"; } 2>/dev/null && markers=yes
+ comm="$(docker top "$NAME" -eo comm 2>/dev/null | sed -n '2,5p' | tr '\n' ',' || true)"
+ die "readiness: stage=$probe state=$state $runtime http=${code:-none} login_markers=$markers process_names=$comm"
+fi
 [[ "$(docker inspect --format '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}} {{.Image}}' "$NAME")" == "true unless-stopped $target" ]] || die 'container identity/state verification failed'
 transaction=0
 if ((renamed)); then docker rm "$old" >/dev/null || echo "Warning: previous stopped container retained as $old" >&2; fi
