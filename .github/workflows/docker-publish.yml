@@ -5,7 +5,13 @@ permissions:
   contents: read
   packages: write
 jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker-lifecycle.yml
   publish:
+    needs: acceptance
     # Explicit manual release only; never run from the historic v1.0.0 tag.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
