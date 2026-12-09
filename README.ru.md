@@ -174,17 +174,9 @@ sudo systemctl is-enabled m-ui
 
 ## Docker
 
-Образ Docker собран для Linux amd64 и содержит m-ui и проверенное ядро Mihomo фиксированной версии. Compose использует сеть хоста, поэтому порты входов, добавленных в панели, работают без отдельного проброса портов.
+На Debian и Ubuntu поддерживаются AMD64 и ARM64. [Установка одной командой](README.md#docker-на-debianubuntu-amd64-и-arm64) загружает готовый образ `ghcr.io/xenofan-git/m-ui-fusion:v1.0.0` и устанавливает Docker Engine, только если он отсутствует. Docker Compose и локальная сборка не нужны.
 
-```bash
-git clone https://github.com/Xenofan-git/M-UI-Fusion.git
-cd M-UI-Fusion
-cp .env.example .env
-docker compose up -d --build
-docker compose logs m-ui
-```
-
-Если `MUI_PASSWORD` и `MUI_PATH` пусты, при первом запуске они генерируются, а адрес и учётные данные один раз выводятся в журнал. Каждый релиз также публикует `ghcr.io/xenofan-git/m-ui-fusion:<tag>` и `latest`; если образ вам доступен, вместо сборки можно выполнить `docker compose pull`. Данные хранятся в томах `m-ui-data` и `m-ui-core`; не запускайте `docker compose down -v`, если не хотите их удалить.
+Обновление, переустановка, резервные копии, восстановление и настройка доступа описаны в [русской Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Docker-RU).
 
 ## TLS-сертификаты
 
