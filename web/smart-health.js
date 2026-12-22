@@ -52,16 +52,17 @@
   function markDirty(){revision++;dirty=true;syncSaveButtons();count();}
   function renderOverrides(){
     const list=el('socks5-overrides');
+    window.muiCloseSelects?.();
+    list.querySelectorAll('.swift-picker').forEach(wrap=>wrap.mui?.menu?.remove());
     list.replaceChildren();
     const selectedNames=new Set(overrideRows.map(row=>row.name));
     for(const row of overrideRows){
       const wrapper=document.createElement('div');wrapper.className='smart-health-socks5-override';wrapper.dataset.socks5Name=row.name;
-      const select=document.createElement('select');select.dataset.noSwiftPicker='';select.setAttribute('aria-label',ru()?'Исходящий SOCKS5':'SOCKS5 outbound');
+      const select=document.createElement('select');select.className='smart-health-socks5-choice';select.setAttribute('aria-label',ru()?'Исходящий SOCKS5':'SOCKS5 outbound');
       select.append(new Option(ru()?'Выбрать SOCKS5':'Select SOCKS5',''));
       for(const item of socksOutbounds){
-        const option=new Option(item.name,item.name);
-        option.disabled=item.name!==row.name&&selectedNames.has(item.name);
-        select.append(option);
+        if(item.name!==row.name&&selectedNames.has(item.name))continue;
+        select.append(new Option(item.name,item.name));
       }
       if(row.name&&!socksOutbounds.some(item=>item.name===row.name))select.append(new Option(row.name+(ru()?' (недоступен)':' (unavailable)'),row.name));
       select.value=row.name;
@@ -69,12 +70,26 @@
       const input=document.createElement('input');input.type='number';input.min='5';input.max='3600';input.step='1';
       input.setAttribute('aria-label',ru()?'Индивидуальный интервал, сек.':'Individual interval, sec.');
       input.value=String(row.interval);
+      input.inputMode='numeric';
+      const stepper=document.createElement('div');stepper.className='smart-health-socks5-stepper';
+      const arrows=document.createElement('div');arrows.className='smart-health-socks5-arrows';
+      for(const delta of [1,-1]){
+        const step=document.createElement('button');step.type='button';step.dataset.step=String(delta);
+        step.title=delta>0?(ru()?'Увеличить интервал':'Increase interval'):(ru()?'Уменьшить интервал':'Decrease interval');
+        step.setAttribute('aria-label',step.title);
+        step.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+(delta>0?'M4 10l4-4 4 4':'M4 6l4 4 4-4')+'"/></svg>';
+        step.onclick=()=>{if(step.disabled)return;if(delta>0)input.stepUp();else input.stepDown();input.dispatchEvent(new Event('input',{bubbles:true}));};
+        arrows.append(step);
+      }
+      stepper.append(input,arrows);
       input.oninput=()=>{row.interval=input.value;markDirty();};
       const remove=document.createElement('button');remove.type='button';remove.className='smart-health-socks5-remove';remove.textContent='×';
       remove.title=ru()?'Удалить индивидуальный интервал':'Remove individual interval';remove.setAttribute('aria-label',remove.title);
       remove.onclick=()=>{overrideRows=overrideRows.filter(item=>item!==row);markDirty();renderOverrides();};
       const status=document.createElement('small');status.className='mihomo-muted smart-health-socks5-node-status';
-      wrapper.append(select,input,remove,status);list.append(wrapper);
+      wrapper.append(select,stepper,remove,status);list.append(wrapper);
+      window.swiftPicker?.upgrade(select);
+      if(select.parentElement.classList.contains('swift-picker'))select.parentElement.setAttribute('aria-label',select.getAttribute('aria-label'));
     }
     syncSocksInterval();
   }
@@ -83,7 +98,7 @@
     overrideRows.push({name:'',interval:'15'});
     markDirty();renderOverrides();
     const list=el('socks5-overrides');
-    list.lastElementChild?.querySelector('select')?.focus();
+    (list.lastElementChild?.querySelector('.swift-picker')||list.lastElementChild?.querySelector('select'))?.focus();
   };
   const isIPv4=host=>/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&host.split('.').every(x=>String(Number(x))===x&&Number(x)<=255);
   const isDomain=host=>host.includes('.')&&host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))&&/[a-z]/.test(host.split('.').slice(-1)[0]);

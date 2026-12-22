@@ -25,6 +25,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
        return {settings:{...settings},catalog,status,socks5Outbounds:[{name:'LaLune',monitored:false},{name:'Secondary',monitored:false},{name:'Unconfigured',monitored:false}]};
      };
    });
+   await page.addScriptTag({content:fs.readFileSync('web/swiftui-components.js','utf8')});
    await page.addScriptTag({content:script});
    await page.waitForFunction(()=>!document.getElementById('smart-health-add').disabled);
    const section=page.locator('details.smart-health-socks5-section');
@@ -36,13 +37,26 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert.equal(await track.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 155, 119)');
    assert.equal(await track.evaluate(el=>getComputedStyle(el,'::after').backgroundColor),'rgb(255, 255, 255)');
    assert(await track.isVisible());
+   for(const button of [add,save]){
+     const geometry=await button.evaluate(b=>{const s=getComputedStyle(b);return {height:b.getBoundingClientRect().height,radius:parseFloat(s.borderTopLeftRadius),padding:parseFloat(s.paddingLeft)}});
+     assert(geometry.height>=36&&geometry.radius>=7&&geometry.padding>=12,JSON.stringify({theme,mode,skin,geometry}));
+   }
+   await add.hover();
+   assert.equal(await add.evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(7, 99, 77)');
    await add.click();
    assert.equal(await rows.count(),1);
    assert.equal(await rows.nth(0).locator('input').inputValue(),'15');
-   await rows.nth(0).locator('select').selectOption('LaLune');
+   await rows.nth(0).locator('.swift-picker-selection').click();
+   await page.locator('.swift-picker-menu:visible li').filter({hasText:/^LaLune$/}).click();
+   assert.equal(await rows.nth(0).locator('select').inputValue(),'LaLune');
+   await rows.nth(0).locator('[data-step="1"]').click();
+   assert.equal(await rows.nth(0).locator('input').inputValue(),'16');
+   await rows.nth(0).locator('[data-step="-1"]').click();
+   assert.equal(await rows.nth(0).locator('input').inputValue(),'15');
    await rows.nth(0).locator('input').fill('12');
    await add.click();
-   await rows.nth(1).locator('select').selectOption('Secondary');
+   await rows.nth(1).locator('.swift-picker-selection').click();
+   await page.locator('.swift-picker-menu:visible li').filter({hasText:/^Secondary$/}).click();
    await rows.nth(1).locator('input').fill('60');
    await save.click();
    await page.waitForFunction(()=>saved.length===1);
@@ -64,7 +78,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await sw.check();
    assert(await rows.nth(0).locator('input').isEnabled());
    assert.equal(await rows.nth(0).locator('input').inputValue(),'12');
-   await rows.nth(1).locator('button').click();
+   await rows.nth(1).locator('.smart-health-socks5-remove').click();
    await save.click();
    await page.waitForFunction(()=>saved.length===3);
    assert.deepEqual(await page.evaluate(()=>saved[2].socks5Intervals),{LaLune:12});

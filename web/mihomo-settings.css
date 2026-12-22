@@ -2044,7 +2044,7 @@ html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:
  display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,120px) 34px;
  gap:6px;align-items:center;border:1px solid var(--sh-line);border-radius:8px;padding:8px;min-width:0;
 }
-#smart-health-root .smart-health-socks5-override select,
+#smart-health-root .smart-health-socks5-override select:not(.mui-native-select),
 #smart-health-root .smart-health-socks5-override input{
  width:100%;min-width:0;max-width:100%;box-sizing:border-box;height:36px;
  padding:0 8px;border:1px solid var(--sh-line);border-radius:7px;
@@ -2077,3 +2077,90 @@ html body.dark #smart-health-root .smart-health-socks5-remove{background:#442b2b
 @media(max-width:450px){
  #smart-health-root .smart-health-socks5-override{grid-template-columns:minmax(0,1fr) 78px 30px;gap:4px;padding:6px;}
 }
+
+/* Real buttons and unified dropdown/stepper controls for the SOCKS5 editor. */
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save{
+ appearance:none!important;-webkit-appearance:none!important;box-sizing:border-box;
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px;
+ min-height:36px!important;height:auto!important;max-width:100%;padding:8px 14px!important;
+ border-radius:8px!important;line-height:1.3!important;font-size:13px!important;font-weight:600!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;text-shadow:none!important;
+ box-shadow:0 2px 7px rgba(0,70,53,.19)!important;cursor:pointer;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add::before{
+ content:"+"!important;position:static!important;display:inline-block!important;flex:none;
+ width:auto!important;height:auto!important;background:none!important;color:inherit!important;
+ -webkit-text-fill-color:inherit!important;opacity:1!important;transform:none!important;
+ font-size:18px!important;font-weight:600;line-height:1!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add::after,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save::after{content:none!important;opacity:0!important}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:active:not(:disabled),
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:active:not(:disabled){
+ background:#064f3e!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+ border-color:#043e30!important;box-shadow:inset 0 2px 6px rgba(0,0,0,.22)!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:focus-visible,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:focus-visible{
+ outline:2px solid #137b60!important;outline-offset:2px!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:disabled,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:disabled{
+ box-shadow:none!important;cursor:not-allowed!important;
+}
+/* Reuse the panel's custom picker, not the operating system's menu. */
+html body #smart-health-root .smart-health-socks5-choice.swift-picker{min-width:0;max-width:100%;}
+html body #smart-health-root .smart-health-socks5-choice .swift-picker-selection{
+ height:36px!important;min-height:36px!important;box-sizing:border-box;
+ padding-left:10px!important;padding-right:30px!important;border-radius:8px!important;
+ background:var(--sh-field)!important;color:var(--sh-ink)!important;
+ border:1px solid var(--sh-line)!important;
+}
+html body #smart-health-root .smart-health-socks5-choice .mui-native-select{
+ position:absolute!important;top:0!important;left:0!important;width:1px!important;
+ height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;
+ border:0!important;opacity:0!important;pointer-events:none!important;
+}
+html body #smart-health-root .smart-health-socks5-choice .mui-select-value{
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+html body #smart-health-root .smart-health-socks5-choice .mui-select-arrow{color:var(--sh-purple,#7522b7)!important;}
+html body #smart-health-root .smart-health-socks5-choice.swift-picker-open .swift-picker-selection,
+html body #smart-health-root .smart-health-socks5-choice:focus-visible .swift-picker-selection{
+ border-color:var(--sh-purple,#7522b7)!important;
+}
+html body #smart-health-root .smart-health-socks5-stepper{
+ box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) 24px;min-width:0;max-width:100%;
+ height:36px;border:1px solid var(--sh-line);border-radius:8px;overflow:hidden;background:var(--sh-field);
+}
+html body #smart-health-root .smart-health-socks5-stepper:focus-within{
+ border-color:var(--sh-purple,#7522b7);box-shadow:0 0 0 1px var(--sh-purple,#7522b7);
+}
+html body #smart-health-root .smart-health-socks5-stepper input[type=number]{
+ appearance:textfield!important;-moz-appearance:textfield!important;
+ border:0!important;border-radius:0!important;box-shadow:none!important;outline:none!important;
+ background:transparent!important;color:var(--sh-ink)!important;-webkit-text-fill-color:var(--sh-ink)!important;
+ height:100%!important;min-height:0!important;min-width:0!important;padding:0 7px!important;
+}
+html body #smart-health-root .smart-health-socks5-stepper input::-webkit-inner-spin-button,
+html body #smart-health-root .smart-health-socks5-stepper input::-webkit-outer-spin-button{
+ -webkit-appearance:none!important;margin:0!important;
+}
+html body #smart-health-root .smart-health-socks5-arrows{
+ display:grid;grid-template-rows:1fr 1fr;height:100%;border-left:1px solid var(--sh-line);
+}
+html body #smart-health-root .smart-health-socks5-arrows button{
+ display:flex!important;align-items:center;justify-content:center;box-sizing:border-box;
+ width:100%!important;min-width:0!important;height:100%!important;min-height:0!important;
+ padding:0!important;border:0!important;border-radius:0!important;background:var(--sh-purple-bg,#f3f0f8)!important;
+ color:var(--sh-purple,#54228d)!important;opacity:1!important;filter:none!important;box-shadow:none!important;
+}
+html body #smart-health-root .smart-health-socks5-arrows button:first-child{border-bottom:1px solid var(--sh-line)!important;}
+html body #smart-health-root .smart-health-socks5-arrows button:hover:not(:disabled){background:var(--sh-purple-hover,#e5d9f4)!important;}
+html body #smart-health-root .smart-health-socks5-arrows button:active:not(:disabled){background:var(--sh-purple-line,#cdb4e7)!important;}
+html body #smart-health-root .smart-health-socks5-arrows button:disabled{opacity:.55!important;cursor:not-allowed;}
+html body #smart-health-root .smart-health-socks5-arrows button:focus-visible{outline:2px solid currentColor!important;outline-offset:-2px;}
+html body #smart-health-root .smart-health-socks5-arrows button::before,
+html body #smart-health-root .smart-health-socks5-arrows button::after{content:none!important;}
+html body #smart-health-root .smart-health-socks5-arrows button svg{width:14px;height:14px;flex:none;}
