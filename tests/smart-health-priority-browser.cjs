@@ -38,7 +38,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert.equal(await track.evaluate(el=>getComputedStyle(el,'::after').backgroundColor),'rgb(255, 255, 255)');
    assert(await track.isVisible());
    for(const button of [add,save]){
-     const geometry=await button.evaluate(b=>{const s=getComputedStyle(b);return {height:b.getBoundingClientRect().height,radius:parseFloat(s.borderTopLeftRadius),padding:parseFloat(s.paddingLeft)}});
+     const geometry=await button.evaluate(b=>{const s=getComputedStyle(b);return {height:b.offsetHeight,radius:parseFloat(s.borderTopLeftRadius),padding:parseFloat(s.paddingLeft)}});
      assert(geometry.height>=36&&geometry.radius>=7&&geometry.padding>=12,JSON.stringify({theme,mode,skin,geometry}));
    }
    await add.hover();
