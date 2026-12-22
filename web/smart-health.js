@@ -6,6 +6,24 @@
   const en={disabled:'Disabled',pending:'Mihomo restart required',starting:'Initializing monitor',normal:'Normal',degraded:'Degraded',offline:'Emergency — control services unreachable',unknown:'Check result unknown',core_unavailable:'Mihomo unavailable'};
   const ru=()=>window.muiGetLang?.()==='ru'||!window.muiGetLang;
   const mode=s=>(ru()?modes:en)[s]||s||'—';
+  // Keep the interval immediately below the priority switch, without requiring
+  // users to expand the global interval section.
+  const priorityRow=el('socks5-priority').closest('.basics-row');
+  const intervalRow=document.createElement('div');
+  intervalRow.className='basics-row smart-health-socks5-interval-row';
+  intervalRow.innerHTML='<div><label for="smart-health-socks5-interval" id="smart-health-socks5-interval-label"></label><p id="smart-health-socks5-interval-help"></p><p id="smart-health-socks5-status" role="status"></p></div><div class="basics-control"><input id="smart-health-socks5-interval" type="number" min="5" max="3600" step="1" value="15" aria-describedby="smart-health-socks5-interval-help"></div>';
+  priorityRow.after(intervalRow);
+  function socksLabels(){
+    const label=priorityRow.querySelector('label[for="smart-health-socks5-priority"]'),help=priorityRow.querySelector('p');
+    label.textContent=ru()?'Приоритет проверки SOCKS5':'Priority SOCKS5 checks';
+    help.textContent=ru()?'Проверять SOCKS5 отдельно и в первую очередь, в том числе при аварийном режиме.':'Check SOCKS5 first and on a separate schedule, including emergency mode.';
+    el('socks5-interval-label').textContent=ru()?'Интервал SOCKS5, сек.':'SOCKS5 interval, sec.';
+    el('socks5-interval-help').textContent=ru()?'Проверяет SOCKS5 контролируемых групп. Интервалы подписок и других исходящих не меняются.':'Checks SOCKS5 in monitored groups. Other outbound intervals are unchanged.';
+  }
+  socksLabels();
+  function syncSocksInterval(){
+    el('socks5-interval').disabled=busy||!el('socks5-priority').checked;
+  }
   const format=t=>t&&new Date(t).getFullYear()>1970?new Date(t).toLocaleString():'—';
   let dirty=false,busy=false,polling=false,revision=0,loaded=false,lastSettings="",catalog=[],selected=new Set(),editingID=null;
   const editor=el('editor');
@@ -73,6 +91,10 @@
     editor.close();renderCatalog();markDirty();
   };
   function renderStatus(status){
+    const socks=status.socks5||{};
+    el('socks5-status').textContent=socks.active?
+      (ru()?'SOCKS5 доступно: ':'Healthy SOCKS5: ')+(socks.known?(socks.healthy??0):'—')+' / '+(socks.total??0)+' · '+(socks.running?(ru()?'опрос…':'checking…'):(ru()?'следующая: ':'next: ')+format(socks.next)):
+      (ru()?'Отдельный опрос неактивен.':'Separate checking is inactive.');
     el('mode').dataset.mode=status.mode;
     el('mode').textContent=mode(status.mode)+(status.running?(ru()?' · опрос…':' · checking…'):'');
     el('info').textContent=(ru()?'Доступно узлов: ':'Healthy nodes: ')+(status.healthy??0)+(ru()?' · групп: ':' · groups: ')+(status.groups??0)+' · '+(ru()?'последняя проверка: ':'last: ')+format(status.last)+' · '+(ru()?'следующая: ':'next: ')+format(status.next);
@@ -98,7 +120,7 @@
     const signature=JSON.stringify([data.settings,data.catalog]);
     if(!loaded||(!dirty&&signature!==lastSettings)){
       const s=data.settings;lastSettings=signature;
-      el('enabled').checked=!!s.enabled;el('socks5-priority').checked=s.socks5Priority!==false;el('normal').value=s.normalSeconds;el('degraded').value=s.degradedSeconds;el('offline').value=s.offlineSeconds;
+      el('enabled').checked=!!s.enabled;el('socks5-priority').checked=s.socks5Priority!==false;el('socks5-interval').value=s.socks5IntervalSeconds??15;syncSocksInterval();el('normal').value=s.normalSeconds;el('degraded').value=s.degradedSeconds;el('offline').value=s.offlineSeconds;
       catalog=(data.catalog||[]).map(x=>({...x}));
       selected=new Set(s.services);
       renderCatalog();
@@ -118,15 +140,18 @@
     finally{polling=false;}
   }
   root.addEventListener('change',event=>{
+    if(event.target===el('socks5-priority'))syncSocksInterval();
     if(event.target.matches('input')&&!editor.contains(event.target)&&!event.target.matches('[data-smart-service]'))markDirty();
   });
   el('save').onclick=async()=>{
     if(busy||!loaded||editor.open)return;
     if(!selected.size){el('message').textContent='Выберите хотя бы один контрольный сервис.';return;}
+    const interval=Number(el('socks5-interval').value);
+    if(!Number.isInteger(interval)||interval<5||interval>3600){el('message').textContent=ru()?'Интервал SOCKS5: от 5 до 3600 секунд.':'SOCKS5 interval must be 5–3600 seconds.';return;}
     revision++;busy=true;el('save').disabled=true;
     const inputs=[...root.querySelectorAll('input,button')].filter(x=>x!==el('save')&&!editor.contains(x));inputs.forEach(x=>x.disabled=true);
     try{
-      const body={enabled:el('enabled').checked,socks5Priority:el('socks5-priority').checked,normalSeconds:Number(el('normal').value),degradedSeconds:Number(el('degraded').value),offlineSeconds:Number(el('offline').value),services:catalog.filter(x=>selected.has(x.id)).map(x=>x.id),catalog:catalog.map(x=>({...x}))};
+      const body={enabled:el('enabled').checked,socks5Priority:el('socks5-priority').checked,socks5IntervalSeconds:interval,normalSeconds:Number(el('normal').value),degradedSeconds:Number(el('degraded').value),offlineSeconds:Number(el('offline').value),services:catalog.filter(x=>selected.has(x.id)).map(x=>x.id),catalog:catalog.map(x=>({...x}))};
       const data=await api('/api/mihomo/smart-health',{method:'PUT',body:JSON.stringify(body)});
       dirty=false;lastSettings='';fill(data);el('message').textContent=ru()?'Настройки сохранены':'Settings saved';
       if(data.status.pending){
@@ -144,7 +169,7 @@
       }
 
     }catch(error){el('message').textContent=error.message}
-    finally{inputs.forEach(x=>x.disabled=false);busy=false;el('save').disabled=!dirty||!loaded}
+    finally{inputs.forEach(x=>x.disabled=false);busy=false;syncSocksInterval();el('save').disabled=!dirty||!loaded}
   };
   const pane=root.closest('.mihomo-pane'),view=root.closest('.view');
   const isVisible=()=>!!(pane?.classList.contains('active')&&view?.classList.contains('active'));
@@ -162,6 +187,7 @@
   if(pane)visibilityObserver.observe(pane,{attributes:true,attributeFilter:['class']});
   if(view)visibilityObserver.observe(view,{attributes:true,attributeFilter:['class']});
   onVisibility();
+  window.addEventListener('mui-langchange',socksLabels);
   document.querySelector('[data-mihomo-tab="smart-health"]')?.addEventListener('click',load);
   setInterval(()=>{if(isVisible())load()},5000);
 })();

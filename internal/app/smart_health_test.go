@@ -27,7 +27,7 @@ func TestSmartHealthDefaultsAndValidation(t *testing.T) {
 	if err := validateSmartHealth(cfg); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []SmartHealthSettings{{true, 180, 60, 10, nil, nil, nil}, {true, 180, 60, 10, []string{"unknown"}, nil, nil}, {true, 180, 60, 10, []string{"vk", "vk"}, nil, nil}, {true, 30, 60, 10, []string{"vk"}, nil, nil}} {
+	for _, c := range []SmartHealthSettings{{true, 180, 60, 10, nil, nil, nil, nil}, {true, 180, 60, 10, []string{"unknown"}, nil, nil, nil}, {true, 180, 60, 10, []string{"vk", "vk"}, nil, nil, nil}, {true, 30, 60, 10, []string{"vk"}, nil, nil, nil}} {
 		if validateSmartHealth(c) == nil {
 			t.Fatalf("accepted invalid settings: %#v", c)
 		}

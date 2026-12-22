@@ -24,6 +24,7 @@ jobs:
       - name: TProxy browser mobile and desktop
         run: |
           npm install --no-save --no-package-lock playwright-core
+          MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/smart-health-priority-browser.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/balancer-priority-browser.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/tproxy-browser.cjs
       - name: Prepare candidate binary

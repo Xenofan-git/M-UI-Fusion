@@ -2018,3 +2018,22 @@ html body #mihomo-outbound-modal .fbs-manual-table .fbs-primary-badge[hidden]{di
   margin:3px 0 0;padding:2px 4px;
  }
 }
+
+/* The priority switch uses the exact same visible track/thumb as the master switch. */
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority+span{
+ background:var(--sh-off-edge,#687981)!important;border:1px solid var(--sh-off-edge,#687981)!important;
+ box-shadow:none!important;
+}
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:checked+span{
+ background:#009b77!important;border-color:#009b77!important;
+}
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority+span::after,
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:checked+span::after{
+ background:#fff!important;
+}
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:focus-visible+span{
+ outline:2px solid var(--sh-purple,#7522b7)!important;outline-offset:3px;
+}
+html body #smart-health-root .smart-health-socks5-interval-row input:disabled{
+ opacity:.65!important;cursor:not-allowed;
+}

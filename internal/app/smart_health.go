@@ -24,6 +24,7 @@ const smartHealthMarker = "# m-ui: smart-health-schedule-v1"
 const (
 	smartStartupGrace = 30 * time.Second
 	smartStartupRetry = 3 * time.Second
+	defaultSocks5IntervalSeconds = 15
 )
 
 type SmartHealthSettings struct {
@@ -34,6 +35,7 @@ type SmartHealthSettings struct {
 	Services        []string       `json:"services"`
 	Catalog         []smartService `json:"catalog,omitempty"`
 	Socks5Priority  *bool          `json:"socks5Priority"`
+	Socks5IntervalSeconds *int `json:"socks5IntervalSeconds,omitempty"`
 }
 type smartService struct {
 	ID       string `json:"id"`
@@ -59,7 +61,8 @@ var smartServices = []smartService{
 
 func defaultSmartHealth() SmartHealthSettings {
 	priority := true
-	return SmartHealthSettings{Socks5Priority: &priority, Enabled: false, NormalSeconds: 180, DegradedSeconds: 60, OfflineSeconds: 10, Services: []string{"yandex-doh", "yandex-dot", "yandex", "vk", "mail", "ozon"}}
+	interval := defaultSocks5IntervalSeconds
+	return SmartHealthSettings{Socks5Priority: &priority, Socks5IntervalSeconds: &interval, Enabled: false, NormalSeconds: 180, DegradedSeconds: 60, OfflineSeconds: 10, Services: []string{"yandex-doh", "yandex-dot", "yandex", "vk", "mail", "ozon"}}
 }
 func effectiveSmartHealth(s State) SmartHealthSettings {
 	if s.SmartHealth == nil {
@@ -68,6 +71,8 @@ func effectiveSmartHealth(s State) SmartHealthSettings {
 	result := *s.SmartHealth
 	priority := smartPriorityEnabled(result)
 	result.Socks5Priority = &priority
+	interval := smartSocksIntervalSeconds(result)
+	result.Socks5IntervalSeconds = &interval
 	result.Services = slices.Clone(result.Services)
 	result.Catalog = slices.Clone(result.Catalog)
 	return result
@@ -77,6 +82,13 @@ func effectiveSmartHealth(s State) SmartHealthSettings {
 func smartPriorityEnabled(s SmartHealthSettings) bool {
 	return s.Socks5Priority == nil || *s.Socks5Priority
 }
+func smartSocksIntervalSeconds(s SmartHealthSettings) int {
+	if s.Socks5IntervalSeconds == nil {
+		return defaultSocks5IntervalSeconds
+	}
+	return *s.Socks5IntervalSeconds
+}
+
 func (s SmartHealthSettings) catalog() []smartService {
 	if s.Catalog == nil {
 		return slices.Clone(smartServices)
@@ -139,6 +151,9 @@ func smartValidServiceEndpoint(s smartService) bool {
 	return true
 }
 func validateSmartHealth(s SmartHealthSettings) error {
+	if interval := smartSocksIntervalSeconds(s); interval < 5 || interval > 3600 {
+		return fmt.Errorf("Интервал SOCKS5: 5–3600 сек.")
+	}
 	if s.NormalSeconds < 30 || s.NormalSeconds > 3600 || s.DegradedSeconds < 10 || s.DegradedSeconds > s.NormalSeconds || s.OfflineSeconds < 5 || s.OfflineSeconds > s.DegradedSeconds {
 		return fmt.Errorf("Интервалы: штатный 30–3600 сек., ускоренный 10–штатный, аварийный 5–ускоренный")
 	}
@@ -326,6 +341,35 @@ type smartEvent struct {
 	At   time.Time `json:"at"`
 	Mode string    `json:"mode"`
 }
+// The separate priority schedule shares the last direct result with a full
+// cycle. The same SOCKS5 batch never runs concurrently with itself.
+type smartSocksStatus struct {
+	Active  bool      `json:"active"`
+	Running bool      `json:"running"`
+	Last    time.Time `json:"last"`
+	Next    time.Time `json:"next"`
+	Healthy int       `json:"healthy"`
+	Total   int       `json:"total"`
+	Known   bool      `json:"known"`
+}
+type smartSocksRuntime struct {
+	plan       *smartPlan
+	started    time.Time
+	seconds    int
+	generation uint64
+	inFlight   chan struct{}
+	last, next time.Time
+	result     smartScanResult
+}
+
+func (s *smartSocksRuntime) reset(plan *smartPlan, started time.Time, seconds int) {
+	s.plan, s.started, s.seconds = plan, started, seconds
+	s.generation++
+	s.last, s.next = time.Time{}, time.Time{}
+	s.result = smartScanResult{}
+	// Keep any in-flight channel until its owning scan closes it.
+}
+
 type smartStatus struct {
 	Mode     string               `json:"mode"`
 	Applied  bool                 `json:"applied"`
@@ -337,6 +381,7 @@ type smartStatus struct {
 	Next     time.Time            `json:"next"`
 	Controls []smartServiceResult `json:"controls"`
 	Events   []smartEvent         `json:"events"`
+	Socks5 smartSocksStatus `json:"socks5"`
 }
 type smartRuntime struct {
 	applied         *smartPlan
@@ -345,10 +390,11 @@ type smartRuntime struct {
 	lastCoreRunning bool
 	startupDeadline time.Time
 	status          smartStatus
+	socks           smartSocksRuntime
 }
 
 func smartSettingsEqual(a, b SmartHealthSettings) bool {
-	return a.Enabled == b.Enabled && smartPriorityEnabled(a) == smartPriorityEnabled(b) && a.NormalSeconds == b.NormalSeconds && a.DegradedSeconds == b.DegradedSeconds && a.OfflineSeconds == b.OfflineSeconds && slices.Equal(a.Services, b.Services) && slices.Equal(a.catalog(), b.catalog())
+	return a.Enabled == b.Enabled && smartPriorityEnabled(a) == smartPriorityEnabled(b) && smartSocksIntervalSeconds(a) == smartSocksIntervalSeconds(b) && a.NormalSeconds == b.NormalSeconds && a.DegradedSeconds == b.DegradedSeconds && a.OfflineSeconds == b.OfflineSeconds && slices.Equal(a.Services, b.Services) && slices.Equal(a.catalog(), b.catalog())
 }
 func (m *CoreManager) smartModeLocked(mode string) {
 	s := &m.smartHealth.status
@@ -380,6 +426,7 @@ func (m *CoreManager) smartStatusLocked() smartStatus {
 	if !cfg.Enabled || s.Pending {
 		s.Running = false
 	}
+	s.Socks5 = m.smartSocksStatusLocked(cfg)
 	s.Controls = slices.Clone(s.Controls)
 	s.Events = slices.Clone(s.Events)
 	return s
@@ -400,16 +447,23 @@ func (a *App) handleSmartHealth(w http.ResponseWriter, r *http.Request) {
 		if input.Socks5Priority == nil {
 			input.Socks5Priority = effectiveSmartHealth(m.state).Socks5Priority
 		}
+		if input.Socks5IntervalSeconds == nil {
+			interval := smartSocksIntervalSeconds(effectiveSmartHealth(m.state))
+			input.Socks5IntervalSeconds = &interval
+		}
 		if err := validateSmartHealth(input); err != nil {
 			m.mu.Unlock()
 			writeJSON(w, 400, apiResponse{Message: err.Error()})
 			return
 		}
 		old := m.state.SmartHealth
+		before := effectiveSmartHealth(m.state)
 		m.state.SmartHealth = &input
 		err := m.saveLocked()
 		if err != nil {
 			m.state.SmartHealth = old
+		} else if before.Enabled != input.Enabled || smartPriorityEnabled(before) != smartPriorityEnabled(input) || smartSocksIntervalSeconds(before) != smartSocksIntervalSeconds(input) {
+			m.smartHealth.socks.reset(nil, time.Time{}, 0)
 		}
 		m.mu.Unlock()
 		if err != nil {
@@ -626,6 +680,7 @@ func smartAnyControl(results []smartServiceResult) bool {
 	return slices.ContainsFunc(results, func(r smartServiceResult) bool { return r.OK })
 }
 func (m *CoreManager) monitorSmartHealth() {
+	go m.monitorSmartSocks()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
@@ -689,7 +744,7 @@ func (m *CoreManager) smartHealthTick() {
 			return smartCheckControls(ctx, cfg.catalog(), ids, first)
 		},
 		func(ctx context.Context) bool { return watchdogProbe(ctx, address, secret) == "healthy" },
-		func(ctx context.Context) smartScanResult { return smartScanGroups(ctx, plan, address, secret, true) },
+		func(ctx context.Context) smartScanResult { return m.smartSocksScan(ctx, plan, address, secret) },
 	)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -727,6 +782,121 @@ func (m *CoreManager) smartHealthTick() {
 	}
 	duration := time.Since(started).Milliseconds()
 	m.diagnosticLocked("health_cycle", diagnosticHealthFrom(r.status, &duration))
+}
+
+// Called under m.mu. A disabled or stopped monitor never schedules probes.
+func (m *CoreManager) smartSocksActiveLocked(cfg SmartHealthSettings, plan *smartPlan) bool {
+	return cfg.Enabled && smartPriorityEnabled(cfg) && m.cmd != nil &&
+		plan != nil && plan == m.smartHealth.applied && len(plan.Socks5) > 0 &&
+		validateSmartHealth(cfg) == nil
+}
+
+func (m *CoreManager) smartSocksStatusLocked(cfg SmartHealthSettings) smartSocksStatus {
+	plan, r := m.smartHealth.applied, &m.smartHealth.socks
+	if !m.smartSocksActiveLocked(cfg, plan) {
+		return smartSocksStatus{}
+	}
+	status := smartSocksStatus{Active: true, Total: len(plan.Socks5)}
+	if r.plan == plan && r.started == m.started && r.seconds == smartSocksIntervalSeconds(cfg) {
+		status.Running = r.inFlight != nil
+		status.Last, status.Next = r.last, r.next
+		status.Healthy, status.Known = len(r.result.Healthy), r.result.Known
+	}
+	return status
+}
+
+func (m *CoreManager) monitorSmartSocks() {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		m.smartSocksTick()
+	}
+}
+
+func (m *CoreManager) smartSocksTick() {
+	m.mu.Lock()
+	cfg, plan := effectiveSmartHealth(m.state), m.smartHealth.applied
+	if !m.smartSocksActiveLocked(cfg, plan) {
+		if m.smartHealth.socks.plan != nil {
+			m.smartHealth.socks.reset(nil, time.Time{}, 0)
+		}
+		m.mu.Unlock()
+		return
+	}
+	address, secret := m.watchdog.controller, m.watchdog.secret
+	m.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	m.smartSocksScan(ctx, plan, address, secret)
+}
+
+// General and independent cycles use the same cached direct SOCKS5 result.
+// No full subscription scan is started just because the separate timer fires.
+func (m *CoreManager) smartSocksScan(ctx context.Context, plan *smartPlan, address, secret string) smartScanResult {
+	for {
+		m.mu.Lock()
+		cfg, r := effectiveSmartHealth(m.state), &m.smartHealth.socks
+		if !m.smartSocksActiveLocked(cfg, plan) {
+			m.mu.Unlock()
+			return smartScanResult{}
+		}
+		seconds := smartSocksIntervalSeconds(cfg)
+		started := m.started
+		if r.plan != plan || r.started != started || r.seconds != seconds {
+			r.reset(plan, started, seconds)
+		}
+		if done := r.inFlight; done != nil {
+			m.mu.Unlock()
+			select {
+			case <-done:
+				continue
+			case <-ctx.Done():
+				return smartScanResult{}
+			}
+		}
+		if !r.next.IsZero() && time.Now().Before(r.next) {
+			result := r.result
+			m.mu.Unlock()
+			return result
+		}
+		if ctx.Err() != nil {
+			m.mu.Unlock()
+			return smartScanResult{}
+		}
+		done := make(chan struct{})
+		r.inFlight = done
+		generation := r.generation
+		wasHealthy := len(r.result.Healthy) > 0
+		begin := time.Now()
+		m.mu.Unlock()
+
+		result := smartScanGroups(ctx, plan, address, secret, true)
+
+		m.mu.Lock()
+		r = &m.smartHealth.socks
+		if r.inFlight == done {
+			r.inFlight = nil
+		}
+		close(done)
+		current := effectiveSmartHealth(m.state)
+		if r.generation != generation || m.started != started ||
+			smartSocksIntervalSeconds(current) != seconds || !m.smartSocksActiveLocked(current, plan) {
+			m.mu.Unlock()
+			return smartScanResult{}
+		}
+		r.result, r.last = result, time.Now()
+		r.next = begin.Add(time.Duration(seconds) * time.Second)
+		if !r.next.After(r.last) {
+			r.next = r.last.Add(time.Second)
+		}
+		// Only recovery from an overall outage nudges the full scan. A
+		// normal fallback change must not repeatedly poll the subscriptions.
+		if !wasHealthy && len(result.Healthy) > 0 && m.smartHealth.status.Mode == "offline" && !m.smartHealth.status.Running {
+			m.smartHealth.status.Next = time.Time{}
+		}
+		m.mu.Unlock()
+		return result
+	}
 }
 
 type smartCycleResult struct {
