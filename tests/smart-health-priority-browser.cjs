@@ -34,6 +34,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    const sw=page.locator('#smart-health-socks5-priority'),track=page.locator('#smart-health-socks5-priority+span'),add=page.locator('#smart-health-socks5-add'),save=page.locator('#smart-health-socks5-save');
    const rows=page.locator('.smart-health-socks5-override');
    assert(await sw.isChecked());assert.equal(await rows.count(),0);
+   assert.equal(await page.locator('#smart-health-socks5-overrides-caption').textContent(),'Индивидуальные интервалы исходящих в секундах');
    assert.equal(await track.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 155, 119)');
    assert.equal(await track.evaluate(el=>getComputedStyle(el,'::after').backgroundColor),'rgb(255, 255, 255)');
    assert(await track.isVisible());

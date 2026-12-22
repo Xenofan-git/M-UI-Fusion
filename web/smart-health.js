@@ -31,7 +31,7 @@
     el('socks5-save').textContent=ru()?'Сохранить настройки монитора':'Save monitor settings';
     help.textContent=ru()?'Отдельно опрашиваются только добавленные ниже SOCKS5. Остальные следуют общему расписанию.':'Only the SOCKS5 outbounds added below are checked separately. All others follow the general schedule.';
     el('socks5-add').textContent=ru()?'Добавить SOCKS5':'Add SOCKS5';
-    el('socks5-overrides-caption').textContent=ru()?'Индивидуальные интервалы исходящих':'Individual outbound intervals';
+    el('socks5-overrides-caption').textContent=ru()?'Индивидуальные интервалы исходящих в секундах':'Individual outbound intervals in seconds';
   }
   socksLabels();
   function syncSocksInterval(){
