@@ -418,3 +418,121 @@ html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm:
   opacity: 0 !important;
 }
 
+
+/* TProxy toolbar: keep all controls readable for legacy and current browsers.
+   Literal, opaque colors avoid color-mix fallback issues on Windows. */
+html body #view-tproxy #tproxy-apply#tproxy-apply,
+html body #view-tproxy #tproxy-disable#tproxy-disable,
+html body #view-tproxy #tproxy-refresh#tproxy-refresh {
+  background-image: none !important;
+  opacity: 1 !important;
+  filter: none !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+html body #view-tproxy #tproxy-apply#tproxy-apply {
+  --lb-fill: #08745a !important;
+  --lb-text: #ffffff !important;
+  background: #08745a !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border: 1px solid #075a46 !important;
+}
+html body #view-tproxy #tproxy-apply#tproxy-apply:hover:not(:disabled),
+html body #view-tproxy #tproxy-apply#tproxy-apply:active:not(:disabled) {
+  --lb-fill: #07634d !important;
+  --lb-text: #ffffff !important;
+  background: #07634d !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #064f3e !important;
+}
+html body #view-tproxy #tproxy-apply#tproxy-apply:focus-visible {
+  outline: 2px solid #075a46 !important;
+  outline-offset: 3px !important;
+}
+html body #view-tproxy #tproxy-apply#tproxy-apply:disabled {
+  --lb-fill: #526b64 !important;
+  --lb-text: #ffffff !important;
+  background: #526b64 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #41564f !important;
+  cursor: not-allowed !important;
+}
+html body #view-tproxy #tproxy-apply#tproxy-apply::before,
+html body #view-tproxy #tproxy-apply#tproxy-apply::after {
+  content: none !important;
+  opacity: 0 !important;
+}
+html body #view-tproxy #tproxy-disable#tproxy-disable {
+  --lb-fill: #bc302a !important;
+  --lb-text: #ffffff !important;
+  background: #bc302a !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border: 1px solid #a52823 !important;
+}
+html body #view-tproxy #tproxy-disable#tproxy-disable:hover:not(:disabled),
+html body #view-tproxy #tproxy-disable#tproxy-disable:active:not(:disabled) {
+  --lb-fill: #a52823 !important;
+  --lb-text: #ffffff !important;
+  background: #a52823 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #8e221e !important;
+}
+html body #view-tproxy #tproxy-disable#tproxy-disable:focus-visible {
+  outline: 2px solid #a52823 !important;
+  outline-offset: 3px !important;
+}
+html body #view-tproxy #tproxy-disable#tproxy-disable:disabled {
+  --lb-fill: #526b64 !important;
+  --lb-text: #ffffff !important;
+  background: #526b64 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #41564f !important;
+  cursor: not-allowed !important;
+}
+html body #view-tproxy #tproxy-disable#tproxy-disable::before,
+html body #view-tproxy #tproxy-disable#tproxy-disable::after {
+  content: none !important;
+  opacity: 0 !important;
+}
+html body #view-tproxy #tproxy-refresh#tproxy-refresh {
+  --lb-fill: #f3f0f8 !important;
+  --lb-text: #54228d !important;
+  background: #f3f0f8 !important;
+  color: #54228d !important;
+  -webkit-text-fill-color: #54228d !important;
+  border: 1px solid #7522b7 !important;
+}
+html body #view-tproxy #tproxy-refresh#tproxy-refresh:hover:not(:disabled),
+html body #view-tproxy #tproxy-refresh#tproxy-refresh:active:not(:disabled) {
+  --lb-fill: #e5d9f4 !important;
+  --lb-text: #482071 !important;
+  background: #e5d9f4 !important;
+  color: #482071 !important;
+  -webkit-text-fill-color: #482071 !important;
+  border-color: #7522b7 !important;
+}
+html body #view-tproxy #tproxy-refresh#tproxy-refresh:focus-visible {
+  outline: 2px solid #7522b7 !important;
+  outline-offset: 3px !important;
+}
+html body #view-tproxy #tproxy-refresh#tproxy-refresh:disabled {
+  --lb-fill: #526b64 !important;
+  --lb-text: #ffffff !important;
+  background: #526b64 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #41564f !important;
+  cursor: not-allowed !important;
+}
+html body #view-tproxy #tproxy-refresh#tproxy-refresh::before,
+html body #view-tproxy #tproxy-refresh#tproxy-refresh::after {
+  content: none !important;
+  opacity: 0 !important;
+}

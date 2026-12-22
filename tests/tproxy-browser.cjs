@@ -42,8 +42,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  for(const theme of ['liquid','shadcn','md3']){
  for(const mode of ['light','dark','ultra-dark']){
  for(const skin of ['', 'ivory','graphite','emerald','aurora']){
- const page=await browser.newPage({viewport:{width:390,height:800}});
- await page.setContent('<html data-ui-theme="'+theme+'" data-theme="'+mode+'"'+(skin?' data-color-skin="'+skin+'"':'')+'><head>'+styles+'</head><body class="'+(mode==='light'?'':'dark')+'"></body></html>');
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ await page.setContent('<html data-ui-theme="'+theme+'" data-theme="'+mode+'"'+(skin?' data-color-skin="'+skin+'"':'')+'><head>'+styles+'</head><body class="'+(mode==='light'?'':'dark')+'">'+section.replace('class="view"','class="view active"')+'</body></html>');
  await page.evaluate(()=>{window.muiT=k=>({'common.confirm':'Подтвердить','common.cancel':'Отмена','dialog.confirmTitle':'Подтвердите действие'})[k]||k;});
  await page.addScriptTag({content:fs.readFileSync('web/dialog.js','utf8')});
  for(const danger of [false,true]){
@@ -61,10 +61,29 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.locator('#mui-dialog-cancel').click();
  assert.equal(await page.evaluate(()=>answer),false);
  }
+ // Actual TProxy toolbar: all three buttons, default, hover, pressed and disabled.
+ for(const [id,bg,fg,hoverBG,hoverFG] of [
+  ['tproxy-apply','rgb(8, 116, 90)','rgb(255, 255, 255)','rgb(7, 99, 77)','rgb(255, 255, 255)'],
+  ['tproxy-disable','rgb(188, 48, 42)','rgb(255, 255, 255)','rgb(165, 40, 35)','rgb(255, 255, 255)'],
+  ['tproxy-refresh','rgb(243, 240, 248)','rgb(84, 34, 141)','rgb(229, 217, 244)','rgb(72, 32, 113)']
+ ]){
+   const button=page.locator('#'+id);
+   await page.mouse.move(0,0);
+   await button.evaluate(el=>el.disabled=false);
+   const read=()=>button.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.color,s.webkitTextFillColor,s.opacity];});
+   assert.deepEqual(await read(),[bg,fg,fg,'1'],theme+'/'+mode+'/'+skin+'/'+id+' base');
+   await button.hover();
+   assert.deepEqual(await read(),[hoverBG,hoverFG,hoverFG,'1'],theme+'/'+mode+'/'+skin+'/'+id+' hover');
+   await page.mouse.down();
+   assert.deepEqual(await read(),[hoverBG,hoverFG,hoverFG,'1'],theme+'/'+mode+'/'+skin+'/'+id+' pressed');
+   await page.mouse.up();
+   await button.evaluate(el=>el.disabled=true);
+   assert.deepEqual(await read(),['rgb(82, 107, 100)','rgb(255, 255, 255)','rgb(255, 255, 255)','1'],theme+'/'+mode+'/'+skin+'/'+id+' disabled');
+ }
  await page.close();
  }
  }
  }
- console.log('PASS dialog confirmation contrast and actions: 45 theme/mode/skin combinations, normal and danger');
+ console.log('PASS dialog confirmation contrast and actions: 45 theme/mode/skin combinations, normal and danger; toolbar default, hover, pressed, disabled');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
