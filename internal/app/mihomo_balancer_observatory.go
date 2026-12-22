@@ -319,49 +319,106 @@ type balancerProbeRequest struct {
 	Names []string `json:"names"`
 }
 type balancerProbeResult struct {
-	Ping   int    `json:"ping,omitempty"`
-	Name   string `json:"name,omitempty"`
-	Delay  int    `json:"delay,omitempty"`
-	Alive  bool   `json:"alive"`
-	Error  string `json:"error,omitempty"`
-	Done   bool   `json:"done,omitempty"`
-	Tested int    `json:"tested,omitempty"`
-	Total  int    `json:"total,omitempty"`
+	Ping       *float64 `json:"ping,omitempty"`
+	PingStatus string   `json:"pingStatus,omitempty"`
+	PingTarget string   `json:"pingTarget,omitempty"`
+	Name       string   `json:"name,omitempty"`
+	Delay      int      `json:"delay,omitempty"`
+	Alive      bool     `json:"alive"`
+	Error      string   `json:"error,omitempty"`
+	Done       bool     `json:"done,omitempty"`
+	Tested     int      `json:"tested,omitempty"`
+	Total      int      `json:"total,omitempty"`
 }
 
 // ICMP echo to the proxy host is informational only. VPN health is
 // determined exclusively by the Mihomo HTTP delay probe.
 var balancerPingPattern = regexp.MustCompile(`time[=<]([0-9]+(?:[.][0-9]+)?) *ms`)
 
-func balancerICMPPing(ctx context.Context, host string) int {
+func balancerICMPPing(ctx context.Context, host string) *float64 {
 	host = strings.TrimSpace(host)
 	if host == "" || len(host) > 253 || strings.HasPrefix(host, "-") {
-		return 0
+		return nil
 	}
 	if net.ParseIP(host) == nil {
 		for _, ch := range host {
 			if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '.') {
-				return 0
+				return nil
 			}
 		}
 	}
 	pingCtx, cancel := context.WithTimeout(ctx, 1800*time.Millisecond)
 	defer cancel()
-	output, err := exec.CommandContext(pingCtx, "ping", "-n", "-c", "1", "-W", "1", host).Output()
+	command := exec.CommandContext(pingCtx, "ping", "-n", "-c", "1", "-W", "1", host)
+	command.Env = append(command.Environ(), "LC_ALL=C")
+	output, err := command.Output()
 	if err != nil {
-		return 0
+		return nil
 	}
 	match := balancerPingPattern.FindStringSubmatch(string(output))
 	if len(match) != 2 {
-		return 0
+		return nil
 	}
 	latency, err := strconv.ParseFloat(match[1], 64)
 	if err != nil || latency < 0 || latency > 3000 {
-		return 0
+		return nil
 	}
-	return int(latency + 0.5)
+	return &latency
 }
+// Resolve nested groups only through their configured membership and the current
+// Mihomo selection. A load-balance group has no single meaningful ICMP target.
+func balancerPingTarget(node MihomoOutbound, byName map[string]MihomoOutbound, runtime map[string]balancerRuntimeProxy) (host, target, reason string) {
+	seen := map[string]bool{}
+	for {
+		if seen[node.Name] {
+			return "", "", "unknown"
+		}
+		seen[node.Name] = true
+		if node.Kind != "group" {
+			if node.Server == "" {
+				return "", "", "not-applicable"
+			}
+			return node.Server, node.Name, ""
+		}
+		if node.Type == "load-balance" {
+			return "", "", "not-applicable"
+		}
+		current := runtime[node.Name].Now
+		if current == "" || !containsString(node.Proxies, current) {
+			return "", "", "unknown"
+		}
+		next, ok := byName[current]
+		if !ok {
+			// Built-in targets such as DIRECT have no proxy host.
+			return "", "", "not-applicable"
+		}
+		node = next
+	}
+}
+
 func probeBalancerNode(ctx context.Context, apiAddress, secret, nodeName, testURL, host string) balancerProbeResult {
+	// Independent concurrent measurements: ICMP timeout/failure neither blocks
+	// nor changes the actual VPN delay/availability result.
+	ping := make(chan *float64, 1)
+	if host != "" {
+		go func() { ping <- balancerICMPPing(ctx, host) }()
+	} else {
+		ping <- nil
+	}
+	result := probeBalancerDelay(ctx, apiAddress, secret, nodeName, testURL)
+	result.Ping = <-ping
+	switch {
+	case host == "":
+		result.PingStatus = "not-applicable"
+	case result.Ping != nil:
+		result.PingStatus = "ok"
+	default:
+		result.PingStatus = "no-reply"
+	}
+	return result
+}
+
+func probeBalancerDelay(ctx context.Context, apiAddress, secret, nodeName, testURL string) balancerProbeResult {
 	result := balancerProbeResult{Name: nodeName}
 	params := url.Values{"url": {testURL}, "timeout": {"5000"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+apiAddress+"/proxies/"+url.PathEscape(nodeName)+"/delay?"+params.Encode(), nil)
@@ -390,7 +447,6 @@ func probeBalancerNode(ctx context.Context, apiAddress, secret, nodeName, testUR
 	}
 	result.Delay = data.Delay
 	result.Alive = true
-	result.Ping = balancerICMPPing(ctx, host)
 	return result
 }
 func (a *App) handleMihomoBalancerProbe(w http.ResponseWriter, r *http.Request) {
@@ -425,10 +481,10 @@ func (a *App) handleMihomoBalancerProbe(w http.ResponseWriter, r *http.Request) 
 	for _, name := range group.Proxies {
 		members[name] = true
 	}
-	allowed := make(map[string]string, len(nodes))
+	allowed := make(map[string]MihomoOutbound, len(nodes))
 	for _, node := range nodes {
 		if members[node.Name] {
-			allowed[node.Name] = node.Server
+			allowed[node.Name] = node
 		}
 	}
 	used := make(map[string]bool)
@@ -457,6 +513,19 @@ func (a *App) handleMihomoBalancerProbe(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusOK)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	byName := make(map[string]MihomoOutbound, len(state.Outbounds))
+	for _, node := range state.Outbounds {
+		byName[node.Name] = node
+	}
+	var runtime map[string]balancerRuntimeProxy
+	for _, name := range input.Names {
+		if node := allowed[name]; node.Kind == "group" && node.Type != "load-balance" {
+			runtimeCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+			runtime, _ = fetchBalancerRuntime(runtimeCtx, state.Settings.APIAddress, state.Settings.APISecret)
+			stop()
+			break
+		}
+	}
 	jobQueue := make(chan string)
 	results := make(chan balancerProbeResult, len(input.Names))
 	var workers sync.WaitGroup
@@ -470,7 +539,12 @@ func (a *App) handleMihomoBalancerProbe(w http.ResponseWriter, r *http.Request) 
 			defer workers.Done()
 			for name := range jobQueue {
 				child, release := context.WithTimeout(ctx, 8*time.Second)
-				result := probeBalancerNode(child, state.Settings.APIAddress, state.Settings.APISecret, name, testURL, allowed[name])
+				host, target, reason := balancerPingTarget(allowed[name], byName, runtime)
+				result := probeBalancerNode(child, state.Settings.APIAddress, state.Settings.APISecret, name, testURL, host)
+				result.PingTarget = target
+				if reason != "" {
+					result.PingStatus = reason
+				}
 				release()
 				select {
 				case results <- result:

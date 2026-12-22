@@ -1869,3 +1869,78 @@ html body #smart-health-root #smart-health-editor #smart-health-editor-protocol{
 .fbs-priority-controls[hidden]{display:none!important}
 .fbs-priority-rank{min-width:1.5em;text-align:center;font-variant-numeric:tabular-nums;color:var(--text);font-weight:600}
 html body #mihomo-outbound-modal .fbs-editor .fbs-priority-button{min-width:28px;width:28px;height:28px;padding:0!important;line-height:1}
+
+/* Manual balancers: fit the member table and its priority controls to the dialog. */
+.fbs-manual-editor{min-width:0;max-width:100%;box-sizing:border-box}
+.fbs-manual-editor .fbs-table-wrap{min-width:0;max-width:100%;overflow-x:hidden}
+.fbs-table.fbs-manual-table{width:100%;min-width:0!important;max-width:100%;table-layout:fixed}
+.fbs-manual-table th,.fbs-manual-table td{box-sizing:border-box;padding:7px 5px}
+.fbs-manual-table th:nth-child(1){width:54px}
+.fbs-manual-table th:nth-child(2){width:76px}
+.fbs-manual-table th:nth-child(4){width:70px}
+.fbs-manual-table th:nth-child(5){width:84px}
+.fbs-manual-table th.fbs-remove-heading{width:132px;text-align:center}
+.fbs-manual-table td.fbs-remove-cell{text-align:center;white-space:nowrap;padding:4px 3px}
+.fbs-manual-table .fbs-protocol,.fbs-manual-table .fbs-node,.fbs-manual-table .fbs-node-name{overflow-wrap:anywhere;word-break:break-word}
+.fbs-manual-table .fbs-priority-controls{gap:3px;white-space:nowrap}
+.fbs-manual-table .fbs-priority-rank{min-width:16px;font-size:12px}
+.fbs-priority-hint{margin:0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button{
+  --lb-fill:#f3f0f8!important;--lb-text:#54228d!important;
+  display:inline-flex!important;align-items:center;justify-content:center;
+  width:26px;min-width:26px;height:28px;padding:0!important;
+  background:#f3f0f8!important;background-image:none!important;
+  color:#54228d!important;-webkit-text-fill-color:#54228d!important;
+  border:1px solid #7522b7!important;border-radius:6px!important;
+  font-size:17px!important;font-weight:700;line-height:1!important;
+  opacity:1!important;filter:none!important;box-shadow:none!important;transition:none!important;
+}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button:hover,
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button:active{
+  --lb-fill:#e5d9f4!important;--lb-text:#482071!important;
+  background:#e5d9f4!important;color:#482071!important;-webkit-text-fill-color:#482071!important;
+}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button:focus-visible{outline:2px solid #7522b7!important;outline-offset:1px}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button::before,
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button::after{content:none!important;opacity:0!important}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button[hidden],
+.fbs-manual-table .fbs-priority-controls[hidden],
+.fbs-manual-editor .fbs-priority-hint[hidden],
+.fbs-manual-table [data-sort][hidden],
+.fbs-manual-table .fbs-priority-caption[hidden]{display:none!important}
+@media(max-width:700px){
+  .fbs-table.fbs-manual-table,.fbs-manual-table thead,.fbs-manual-table tbody{display:block;width:100%}
+  .fbs-manual-table thead tr{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:center}
+  .fbs-manual-table thead th{width:auto!important;min-width:0;white-space:normal;padding:6px 3px}
+  .fbs-manual-table thead th:nth-child(2),.fbs-manual-table thead th.fbs-remove-heading{display:none}
+  .fbs-manual-table tbody tr[data-node]{
+    display:grid;grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) minmax(108px,1.25fr);
+    grid-template-areas:"select name name action" "proto proto ping delay";
+    align-items:center;column-gap:2px;padding:5px 3px;border-bottom:1px solid var(--stroke);
+  }
+  .fbs-manual-table tbody tr[data-node]>td{display:block;min-width:0;max-width:none;width:auto;padding:4px 2px;border:0}
+  .fbs-manual-table tbody tr[data-node]>td:nth-child(1){grid-area:select}
+  .fbs-manual-table .fbs-protocol{grid-area:proto}
+  .fbs-manual-table .fbs-node{grid-area:name}
+  .fbs-manual-table .fbs-ping{grid-area:ping}
+  .fbs-manual-table .fbs-delay{grid-area:delay}
+  .fbs-manual-table .fbs-remove-cell{grid-area:action;text-align:right;white-space:nowrap}
+  .fbs-manual-table .fbs-ping,.fbs-manual-table .fbs-delay{white-space:normal;overflow-wrap:anywhere;font-size:11px}
+  .fbs-manual-table .fbs-ping::before,.fbs-manual-table .fbs-delay::before{display:block;font-weight:400;color:var(--muted);font-size:10px}
+  .fbs-manual-table .fbs-ping::before{content:"Пинг"}
+  .fbs-manual-table .fbs-delay::before{content:"Задержка"}
+  .fbs-manual-table tbody tr.fbs-empty-row,.fbs-manual-table tbody tr.fbs-empty-row td{display:block;width:100%}
+}
+
+/* Measurement headers and values use the same centerline in every theme. */
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(4),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(5),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td.fbs-ping,
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td.fbs-delay{
+  text-align:center!important;padding-left:4px;padding-right:4px;
+}
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(4)>button,
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(5)>button{
+  margin-inline:auto;text-align:center!important;
+}
+.fbs-table td.fbs-ping{white-space:normal;overflow-wrap:anywhere}

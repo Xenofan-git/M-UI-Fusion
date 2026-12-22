@@ -74,9 +74,9 @@
    return {name,protocol:outbound.type||outbound.kind||'proxy',
      countryCode:window.MUICountryFlags?.read(name)?.code||'',
      sourceId:outbound.sourceSubscriptionId||'',key:outbound.sourceNodeKey||'',member:(context.group.proxies||[]).includes(name),
-     alive:null,delay:0,ping:0};
+     alive:null,delay:0,ping:null};
  }
- // The membership set is insertion-ordered independently of table sorting.
+ // Fallback members are displayed in their actual insertion/priority order.
  // Only fallback groups use its order as priority; old groups keep their
  // existing save semantics.
  function manualPriorityEnabled(){
@@ -86,7 +86,7 @@
    return manualPriorityEnabled()?Array.from(selected):null;
  }
  function movePriority(name,delta){
-   if(!manualPriorityEnabled())return;
+   if(!manualPriorityEnabled()||searchText.trim()||showOnly!=='all')return;
    const order=Array.from(selected),i=order.indexOf(name),j=i+delta;
    if(i<0||j<0||j>=order.length)return;
    [order[i],order[j]]=[order[j],order[i]];
@@ -295,8 +295,24 @@
  function renderRows(){
    if(!panel)return;
    renderStatusText();
-   const lower=searchText.toLocaleLowerCase('ru');
+   const lower=searchText.trim().toLocaleLowerCase('ru');
    const body=q('.fbs-table-body',panel);
+   const priorityMode=manualPriorityEnabled();
+   const priorityOrder=new Map(Array.from(selected,(name,index)=>[name,index]));
+   const priorityEditable=priorityMode&&!lower.trim()&&showOnly==='all';
+   if(!context.subscribed){
+     for(const button of panel.querySelectorAll('[data-sort]')){
+       button.hidden=priorityMode;
+       const caption=q('.fbs-priority-caption',button.parentElement);
+       if(caption)caption.hidden=!priorityMode;
+     }
+     const heading=q('.fbs-remove-heading',panel);
+     heading.textContent=priorityMode?'Приоритет':'Действия';
+     heading.setAttribute('aria-label',priorityMode?'Приоритет и удаление':'Удаление из балансировщика');
+     const hint=q('.fbs-priority-hint',panel);
+     hint.hidden=!priorityMode;
+     hint.textContent=priorityEditable?'Приоритет: верхний сервер используется первым.':'Для изменения приоритета покажите все серверы и очистите поиск.';
+   }
    const pendingPreview=unsavedFilterPreview();
    // Freeze visual row order at the first unsaved keystroke. Previously
    // existing applied exclusions jumped back into alphabetical order while
@@ -316,6 +332,11 @@
      }
      return true;
    }).sort((a,b)=>{
+     if(priorityMode){
+       const x=priorityOrder.get(a.name)??Number.MAX_SAFE_INTEGER;
+       const y=priorityOrder.get(b.name)??Number.MAX_SAFE_INTEGER;
+       if(x!==y)return x-y;
+     }
      if(pendingPreview&&previewRowOrder&&!previewSortRequested){
        const x=previewRowOrder.get(a.name)??Number.MAX_SAFE_INTEGER;
        const y=previewRowOrder.get(b.name)??Number.MAX_SAFE_INTEGER;
@@ -327,7 +348,7 @@
      }
      let result=0;
      if(sortBy==='latency')result=(a.delay||999999)-(b.delay||999999);
-     else if(sortBy==='ping')result=(a.ping||999999)-(b.ping||999999);
+     else if(sortBy==='ping')result=(a.pingStatus==='ok'?a.ping:999999)-(b.pingStatus==='ok'?b.ping:999999);
      else result=a.name.localeCompare(b.name,'ru');
      return ascending?result:-result;
    });
@@ -376,7 +397,7 @@
          for(const [delta,caption] of [[-1,'↑'],[1,'↓']]){
            const button=elt('button','outline-btn fbs-priority-button',caption);
            button.type='button';button.dataset.priorityDelta=String(delta);
-           button.title=delta<0?'Повысить приоритет':'Понизить приоритет';
+           button.title=delta<0?'Переместить на одну позицию вверх':'Переместить на одну позицию вниз';
            button.setAttribute('aria-label',button.title+': '+item.name);
            button.onclick=()=>movePriority(item.name,delta);
            controls.append(button);
@@ -408,11 +429,12 @@
      if(check.checked!==enabled)check.checked=enabled;
      const controls=q('.fbs-priority-controls',tr);
      if(controls){
-       const priority=Array.from(selected).indexOf(item.name);
-       controls.hidden=!manualPriorityEnabled()||priority<0;
+       const priority=priorityOrder.get(item.name)??-1;
+       controls.hidden=!priorityMode||priority<0;
        q('.fbs-priority-rank',controls).textContent=String(priority+1);
-       q('[data-priority-delta="-1"]',controls).disabled=priority<=0;
-       q('[data-priority-delta="1"]',controls).disabled=priority<0||priority>=selected.size-1;
+       const up=q('[data-priority-delta="-1"]',controls),down=q('[data-priority-delta="1"]',controls);
+       up.hidden=up.disabled=!priorityEditable||priority<=0;
+       down.hidden=down.disabled=!priorityEditable||priority<0||priority>=selected.size-1;
      }
      const proto=q('.fbs-protocol',tr),protocol=item.protocol||'proxy';
      if(proto.textContent!==protocol)proto.textContent=protocol;
@@ -420,8 +442,14 @@
      if(label.textContent!==name)label.textContent=name;
      label.classList.toggle('fbs-active-candidate',item.name===liveCandidate);
      label.title=item.name===liveCandidate?'Текущий кандидат: '+item.name:item.name;
-     const ping=q('.fbs-ping',tr),pingText=item.ping>0?item.ping+' мс':'—';
+     const ping=q('.fbs-ping',tr);
+     const measured=item.pingStatus==='ok'&&Number.isFinite(item.ping);
+     const pingText=measured?item.ping.toLocaleString('ru-RU',{maximumFractionDigits:3})+' мс':item.pingStatus==='no-reply'?'Нет ответа':'—';
      if(ping.textContent!==pingText)ping.textContent=pingText;
+     ping.title=measured?'ICMP до '+(item.pingTarget||'хоста')+' (не задержка VPN)':
+       item.pingStatus==='not-applicable'?'У подключения нет единого адреса для ICMP':
+       item.pingStatus==='unknown'?'Текущий исходящий узел не определён':
+       item.pingStatus==='no-reply'?'ICMP недоступен или нет ответа; это не означает отказ VPN':'ICMP ещё не измерен';
      const delay=q('.fbs-delay',tr),delayText=latest(item);
      if(delay.textContent!==delayText)delay.textContent=delayText;
      const checked=Date.parse(item.checkedAt||'');
@@ -509,7 +537,7 @@
          // pre-save runtime ID keep a restored node in filtered styling.
          sourceId:n.sourceId||existingByName.get(n.name)?.sourceId||'',
          key:n.key||existingByName.get(n.name)?.key||'',
-         ping:existingByName.get(n.name)?.ping||0}));
+         ping:existingByName.get(n.name)?.ping??null,pingStatus:existingByName.get(n.name)?.pingStatus,pingTarget:existingByName.get(n.name)?.pingTarget}));
        if(ctx.reconcileMembersAfterSourceSave||!unsavedFilterPreview()){
          // Reconcile against the live group on every normal status fetch,
          // including an editor opened with a stale cached group selection.
@@ -551,7 +579,7 @@
        const remote=new Map((data.nodes||[]).map(node=>[node.name,node]));
        items=items.map(node=>({
          ...node,...(remote.get(node.name)||{}),
-         ping:existingByName.get(node.name)?.ping||0
+         ping:existingByName.get(node.name)?.ping??null,pingStatus:existingByName.get(node.name)?.pingStatus,pingTarget:existingByName.get(node.name)?.pingTarget
        }));
      }
      // Keep unsaved checkbox choices across background health refresh.
@@ -597,7 +625,7 @@
          existing.add(name);
          ctx.previewNodes.push({name,protocol:node.protocol,
            countryCode:node.countryCode,sourceId:sub.id,key:node.key||'',
-           member:false,filtered:true,previewOnly:true,alive:null,delay:0,ping:0});
+           member:false,filtered:true,previewOnly:true,alive:null,delay:0,ping:null});
        }
        items.push(...ctx.previewNodes.filter(n=>!items.some(row=>row.name===n.name)));
        renderRows();
@@ -621,7 +649,16 @@
    '<div class="fbs-settings-actions"><button type="button" class="outline-btn fbs-source-save">Сохранить настройки подписки</button><span class="fbs-save-hint">Фильтры сохраняются также при нажатии «Применить к конфигурации». Другие параметры группы — после «Сохранить».</span></div></div>';
    if(!context.subscribed){
      const toolbar=q('.fbs-toolbar',wrapper);
+     wrapper.classList.add('fbs-manual-editor');
      q('.fbs-table',wrapper).classList.add('fbs-manual-table');
+     for(const button of wrapper.querySelectorAll('[data-sort]')){
+       const caption=elt('span','fbs-priority-caption',button.textContent.replace(/\s*↕$/,''));
+       caption.hidden=true;
+       button.after(caption);
+     }
+     const hint=elt('p','fbs-priority-hint');
+     hint.hidden=true;
+     q('.fbs-table-wrap',wrapper).before(hint);
      const heading=elt('th','fbs-remove-heading');
      heading.scope='col';heading.setAttribute('aria-label','Удаление из балансировщика');
      q('.fbs-table thead tr',wrapper).append(heading);
@@ -643,6 +680,7 @@
    search.onchange=applySearch;
    q('.fbs-filter-status',el).onchange=e=>{showOnly=e.target.value;renderRows();};
    for(const button of el.querySelectorAll('[data-sort]'))button.onclick=()=>{
+     if(manualPriorityEnabled())return;
      const key=button.dataset.sort;
      if(sortBy===key)ascending=!ascending;else{sortBy=key;ascending=true;}
      previewSortRequested=true;renderRows();previewSortRequested=false;
@@ -1056,7 +1094,7 @@
          if(evt.done)continue;
          count++;
          const node=items.find(n=>n.name===evt.name);
-         if(node){node.delay=evt.delay||0;node.ping=evt.ping||0;node.alive=!!evt.alive;node.checkedAt=new Date().toISOString();}
+         if(node){node.delay=evt.delay||0;node.ping=evt.ping??null;node.pingStatus=evt.pingStatus;node.pingTarget=evt.pingTarget;node.alive=!!evt.alive;node.checkedAt=new Date().toISOString();}
          setStatus('Опрос '+count+' из '+names.length+' · '+(evt.alive?'online':'offline')+': '+evt.name);
          if(panel&&context===ctx)renderRows();
        }
@@ -1103,7 +1141,7 @@
        for(const n of src.filteredNodes||[]){
          const name=(src.nodeNamePrefix||src.name)+' | '+n.name;
          if(items.some(x=>x.name===name))continue;
-         const row={name,protocol:n.protocol,countryCode:n.countryCode,sourceId:src.id,key:n.key||'',member:false,filtered:true,previewOnly:true,alive:null,delay:0,ping:0};
+         const row={name,protocol:n.protocol,countryCode:n.countryCode,sourceId:src.id,key:n.key||'',member:false,filtered:true,previewOnly:true,alive:null,delay:0,ping:null};
          context.previewNodes.push(row);items.push(row);
        }
      }
