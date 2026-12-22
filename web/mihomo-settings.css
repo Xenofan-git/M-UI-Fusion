@@ -1957,3 +1957,20 @@ html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table th button[data-so
 html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table th button[data-sort]:disabled{
   cursor:default!important;opacity:1!important;
 }
+
+/* The generic 900px breakpoint hides columns 3 and 4 on ordinary tables.
+   Balancer member tables must retain names and ICMP readings at every width. */
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(3),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td:nth-child(3),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(4),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td:nth-child(4){
+  display:table-cell!important;
+}
+@media(max-width:700px){
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table thead th:nth-child(3),
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table thead th:nth-child(4),
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table tbody td:nth-child(3),
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table tbody td:nth-child(4){
+    display:block!important;
+  }
+}

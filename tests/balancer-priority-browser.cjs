@@ -49,6 +49,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await page.waitForFunction(()=>document.querySelector('.fbs-table-body').textContent.includes('0,045 мс'));
    assert((await page.locator('.fbs-ping').allTextContents()).includes('0,045 мс'));
    assert((await page.locator('.fbs-ping').allTextContents()).includes('Нет ответа'));
+   assert(await page.locator('.fbs-node-name').first().isVisible(),'member name '+width+'/'+theme+'/'+mode);
+   assert(await page.locator('.fbs-ping').first().isVisible(),'ping metric '+width+'/'+theme+'/'+mode);
+   assert(await page.locator('.fbs-delay').first().isVisible(),'delay metric '+width+'/'+theme+'/'+mode);
    assert(await page.locator('.fbs-ping').first().evaluate(el=>getComputedStyle(el).textAlign==='center'));
    assert(await page.locator('.fbs-table th:nth-child(4)').evaluate(el=>getComputedStyle(el).textAlign==='center'));
    await check(names);
