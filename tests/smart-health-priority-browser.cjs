@@ -51,7 +51,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert(await unit.isVisible());assert.equal(await unit.textContent(),'сек');
    const fit=await unit.evaluate(el=>{const input=el.previousElementSibling,arrows=el.nextElementSibling,a=input.getBoundingClientRect(),b=el.getBoundingClientRect(),c=arrows.getBoundingClientRect();return a.width>=40&&a.right<=b.left+1&&b.right<=c.left+1&&el.scrollWidth<=el.clientWidth+1;});
    assert(fit,JSON.stringify({theme,mode,skin,unit:'сек'}));
-   const checkCompact=()=>unit.evaluate(el=>{const n=el.previousElementSibling,s=getComputedStyle(n),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=s.font;return {width:el.parentElement.offsetWidth,padding:parseFloat(getComputedStyle(el).paddingRight),fitsFourDigits:n.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)>=ctx.measureText('3600').width};});
+   const checkCompact=()=>unit.evaluate(el=>{const n=el.previousElementSibling,s=getComputedStyle(n),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=s.font;return {width:el.parentElement.offsetWidth,padding:parseFloat(getComputedStyle(el).paddingRight),available:n.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),required:ctx.measureText('3600').width,fitsFourDigits:n.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)>=ctx.measureText('3600').width};});
    for(const width of [390,1440]){
      await page.setViewportSize({width,height:850});
      const compact=await checkCompact();
