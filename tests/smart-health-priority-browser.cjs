@@ -7,13 +7,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const start=html.indexOf('<div id="smart-health-root"');
  const end=html.indexOf('\n  </div>\n</div></div></div>',start);
  assert(start>=0&&end>start);
- const section=html.slice(start,end)+'\n</div>';
+ const sectionMarkup=html.slice(start,end)+'\n</div>';
  const script=fs.readFileSync('web/smart-health.js','utf8');
  const browser=await chromium.launch({executablePath:process.env.MUI_CHROME||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  try{
  for(const theme of ['liquid','shadcn','md3'])for(const mode of ['light','dark','ultra-dark'])for(const skin of ['', 'ivory','graphite','emerald','aurora']){
    const page=await browser.newPage({viewport:{width:390,height:850}});
-   await page.setContent('<html data-ui-theme="'+theme+'" data-theme="'+mode+'"'+(skin?' data-color-skin="'+skin+'"':'')+'><head>'+styles+'</head><body class="'+(mode==='light'?'':'dark')+'"><section class="view active"><div class="mihomo-pane active">'+section+'</div></section></body></html>');
+   await page.setContent('<html data-ui-theme="'+theme+'" data-theme="'+mode+'"'+(skin?' data-color-skin="'+skin+'"':'')+'><head>'+styles+'</head><body class="'+(mode==='light'?'':'dark')+'"><section class="view active"><div class="mihomo-pane active">'+sectionMarkup+'</div></section></body></html>');
    await page.evaluate(()=>{
      window.muiGetLang=()=> 'ru';
      window.saved=[];
