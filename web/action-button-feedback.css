@@ -372,3 +372,49 @@ html body #mihomo-rule-modal #mihomo-rule-form .modal-footer button.primary-btn[
     transition: none !important;
   }
 }
+
+/* Confirmation dialogs: literal colors outrank generic action and skin rules.
+   Avoid color-mix and transparent backgrounds on older Chromium builds. */
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm {
+  --lb-fill: #08745a !important;
+  --lb-text: #ffffff !important;
+  background: #08745a !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border: 1px solid #075a46 !important;
+  opacity: 1 !important;
+  filter: none !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm:hover,
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm:active {
+  --lb-fill: #07634d !important;
+  background: #07634d !important;
+  border-color: #064f3e !important;
+}
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm.danger-btn {
+  --lb-fill: #bc302a !important;
+  background: #bc302a !important;
+  border-color: #a52823 !important;
+}
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm.danger-btn:hover,
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm.danger-btn:active {
+  --lb-fill: #a52823 !important;
+  background: #a52823 !important;
+  border-color: #8e221e !important;
+}
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm:focus {
+  outline: 2px solid #137b60 !important;
+  outline-offset: 3px !important;
+}
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm.danger-btn:focus {
+  outline-color: #bc302a !important;
+}
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm::before,
+html body .mui-dialog #mui-dialog-confirm#mui-dialog-confirm#mui-dialog-confirm::after {
+  content: none !important;
+  opacity: 0 !important;
+}
+

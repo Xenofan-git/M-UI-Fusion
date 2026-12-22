@@ -36,5 +36,35 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert.equal(await page.evaluate(()=>requests[1].enabled),false);
  await page.close();console.log('PASS TProxy settings, selection, enable/disable '+width);
  }
+ // Actual dialog component, all panel styles in document order, no network calls.
+ const styles=[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>|<link\b[^>]*rel="stylesheet"[^>]*href="static\/([^"?]+)[^"]*"[^>]*>/gi)]
+   .map(m=>'<style>'+(m[1]!==undefined?m[1]:fs.readFileSync('web/'+m[2],'utf8'))+'</style>').join('');
+ for(const theme of ['liquid','shadcn','md3']){
+ for(const mode of ['light','dark','ultra-dark']){
+ for(const skin of ['', 'ivory','graphite','emerald','aurora']){
+ const page=await browser.newPage({viewport:{width:390,height:800}});
+ await page.setContent('<html data-ui-theme="'+theme+'" data-theme="'+mode+'"'+(skin?' data-color-skin="'+skin+'"':'')+'><head>'+styles+'</head><body class="'+(mode==='light'?'':'dark')+'"></body></html>');
+ await page.evaluate(()=>{window.muiT=k=>({'common.confirm':'Подтвердить','common.cancel':'Отмена','dialog.confirmTitle':'Подтвердите действие'})[k]||k;});
+ await page.addScriptTag({content:fs.readFileSync('web/dialog.js','utf8')});
+ for(const danger of [false,true]){
+ await page.evaluate(d=>{window.answer=muiConfirm('Применить TProxy?',{danger:d});},danger);
+ const ok=page.locator('#mui-dialog-confirm');
+ await ok.waitFor({state:'visible'});
+ const colors=()=>ok.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.color,s.webkitTextFillColor,s.opacity];});
+ const expected=danger?'rgb(188, 48, 42)':'rgb(8, 116, 90)';
+ assert.deepEqual(await colors(),[expected,'rgb(255, 255, 255)','rgb(255, 255, 255)','1']);
+ await ok.hover();
+ assert.deepEqual(await colors(),[danger?'rgb(165, 40, 35)':'rgb(7, 99, 77)','rgb(255, 255, 255)','rgb(255, 255, 255)','1']);
+ await ok.click();
+ assert.equal(await page.evaluate(()=>answer),true);
+ await page.evaluate(d=>{window.answer=muiConfirm('Применить TProxy?',{danger:d});},danger);
+ await page.locator('#mui-dialog-cancel').click();
+ assert.equal(await page.evaluate(()=>answer),false);
+ }
+ await page.close();
+ }
+ }
+ }
+ console.log('PASS dialog confirmation contrast and actions: 45 theme/mode/skin combinations, normal and danger');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

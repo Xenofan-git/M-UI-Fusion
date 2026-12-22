@@ -66,6 +66,7 @@
       const cancel = button('outline-btn', cancelText || muiT('common.cancel'));
       cancel.id = 'mui-dialog-cancel';
       const ok = button(danger ? 'danger-btn' : 'primary-btn', confirmText || muiT('common.confirm'));
+      ok.id = 'mui-dialog-confirm';
       if (singleButton) footer.append(ok); else footer.append(cancel, ok);
       panel.append(header, content, footer);
       backdrop.appendChild(panel);
