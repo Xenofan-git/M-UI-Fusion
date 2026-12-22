@@ -43,7 +43,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      }
    }
    await check(names);
-   assert(await page.locator('[data-sort="name"]').isHidden());
+   assert(await page.locator('[data-sort="name"]').isDisabled());
+   assert.equal(await page.locator('[data-sort="name"]').textContent(),'Имя');
    await page.locator('.fbs-probe').click();
    await page.waitForFunction(()=>document.querySelector('.fbs-table-body').textContent.includes('0,045 мс'));
    assert((await page.locator('.fbs-ping').allTextContents()).includes('0,045 мс'));
@@ -72,8 +73,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await check([first,last,middle]);
    await page.locator('[name="type"]').selectOption('url-test');
    await page.evaluate(()=>MUIBalancerServers.refreshPriority());
-   assert(await page.locator('[data-sort="name"]').isVisible());
-   assert.equal(await page.evaluate(()=>MUIBalancerServers.getOrderedMembers()),null);
+   assert.equal(await page.evaluate(()=>MUIBalancerServers.getOrderedMembers()),null,'group type '+width+'/'+theme+'/'+mode);
+   assert(await page.locator('[data-sort="name"]').isEnabled());
+   assert.equal(await page.locator('[data-sort="name"]').textContent(),'Имя ↕');
+   assert(await page.locator('[data-sort="name"]').isVisible(),'visible sort '+width+'/'+theme+'/'+mode);
    await page.locator('[name="type"]').selectOption('fallback');
    await page.evaluate(()=>MUIBalancerServers.refreshPriority());
    await check([first,last,middle]);

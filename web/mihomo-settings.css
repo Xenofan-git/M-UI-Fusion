@@ -1944,3 +1944,16 @@ html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(5)>button{
   margin-inline:auto;text-align:center!important;
 }
 .fbs-table td.fbs-ping{white-space:normal;overflow-wrap:anywhere}
+
+/* In fallback mode the sort headers become ordinary, readable labels.
+   Preserve the very same header elements when switching group type. */
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table th button[data-sort]{
+  display:inline-block!important;width:auto!important;max-width:100%;
+  min-width:0!important;white-space:normal!important;text-align:inherit!important;
+  background:transparent!important;color:var(--text-strong)!important;
+  -webkit-text-fill-color:var(--text-strong)!important;
+  opacity:1!important;border:0!important;box-shadow:none!important;
+}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table th button[data-sort]:disabled{
+  cursor:default!important;opacity:1!important;
+}

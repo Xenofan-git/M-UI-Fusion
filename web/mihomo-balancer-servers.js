@@ -302,9 +302,9 @@
    const priorityEditable=priorityMode&&!lower.trim()&&showOnly==='all';
    if(!context.subscribed){
      for(const button of panel.querySelectorAll('[data-sort]')){
-       button.hidden=priorityMode;
-       const caption=q('.fbs-priority-caption',button.parentElement);
-       if(caption)caption.hidden=!priorityMode;
+       button.disabled=priorityMode;
+       button.textContent=button.dataset.caption+(priorityMode?'':' ↕');
+       button.title=priorityMode?'В режиме fallback порядок определяется приоритетом':'Сортировка';
      }
      const heading=q('.fbs-remove-heading',panel);
      heading.textContent=priorityMode?'Приоритет':'Действия';
@@ -652,9 +652,7 @@
      wrapper.classList.add('fbs-manual-editor');
      q('.fbs-table',wrapper).classList.add('fbs-manual-table');
      for(const button of wrapper.querySelectorAll('[data-sort]')){
-       const caption=elt('span','fbs-priority-caption',button.textContent.replace(/\s*↕$/,''));
-       caption.hidden=true;
-       button.after(caption);
+       button.dataset.caption=button.textContent.replace(/\s*↕$/,'');
      }
      const hint=elt('p','fbs-priority-hint');
      hint.hidden=true;
