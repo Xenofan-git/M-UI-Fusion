@@ -81,7 +81,8 @@
         step.onclick=()=>{if(step.disabled)return;if(delta>0)input.stepUp();else input.stepDown();input.dispatchEvent(new Event('input',{bubbles:true}));};
         arrows.append(step);
       }
-      stepper.append(input,arrows);
+      const unit=document.createElement('span');unit.className='smart-health-socks5-unit';unit.textContent=ru()?'сек':'sec';unit.setAttribute('aria-hidden','true');
+      stepper.append(input,unit,arrows);
       input.oninput=()=>{row.interval=input.value;markDirty();};
       const remove=document.createElement('button');remove.type='button';remove.className='smart-health-socks5-remove';remove.textContent='×';
       remove.title=ru()?'Удалить индивидуальный интервал':'Remove individual interval';remove.setAttribute('aria-label',remove.title);

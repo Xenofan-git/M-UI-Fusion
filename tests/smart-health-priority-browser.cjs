@@ -46,6 +46,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await add.click();
    assert.equal(await rows.count(),1);
    assert.equal(await rows.nth(0).locator('input').inputValue(),'15');
+   const unit=rows.nth(0).locator('.smart-health-socks5-unit');
+   assert(await unit.isVisible());assert.equal(await unit.textContent(),'сек');
+   const fit=await unit.evaluate(el=>{const input=el.previousElementSibling,arrows=el.nextElementSibling,a=input.getBoundingClientRect(),b=el.getBoundingClientRect(),c=arrows.getBoundingClientRect();return a.width>=40&&a.right<=b.left+1&&b.right<=c.left+1&&el.scrollWidth<=el.clientWidth+1;});
+   assert(fit,JSON.stringify({theme,mode,skin,unit:'сек'}));
    await rows.nth(0).locator('.swift-picker-selection').click();
    await page.locator('.swift-picker-menu:visible li').filter({hasText:/^LaLune$/}).click();
    assert.equal(await rows.nth(0).locator('select').inputValue(),'LaLune');
