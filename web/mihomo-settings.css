@@ -2041,7 +2041,7 @@ html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:
 #smart-health-root .smart-health-socks5-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 #smart-health-root #smart-health-socks5-overrides{display:grid;gap:8px;min-width:0;}
 #smart-health-root .smart-health-socks5-override{
- display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,132px) 34px;
+ display:grid;grid-template-columns:minmax(0,1fr) 104px 34px;
  gap:6px;align-items:center;border:1px solid var(--sh-line);border-radius:8px;padding:8px;min-width:0;
 }
 #smart-health-root .smart-health-socks5-override select:not(.mui-native-select),
@@ -2141,7 +2141,7 @@ html body #smart-health-root .smart-health-socks5-stepper input[type=number]{
  appearance:textfield!important;-moz-appearance:textfield!important;
  border:0!important;border-radius:0!important;box-shadow:none!important;outline:none!important;
  background:transparent!important;color:var(--sh-ink)!important;-webkit-text-fill-color:var(--sh-ink)!important;
- height:100%!important;min-height:0!important;min-width:0!important;padding:0 7px!important;
+ height:100%!important;min-height:0!important;min-width:0!important;padding:0 6px 0 7px!important;
 }
 html body #smart-health-root .smart-health-socks5-stepper input::-webkit-inner-spin-button,
 html body #smart-health-root .smart-health-socks5-stepper input::-webkit-outer-spin-button{
@@ -2167,5 +2167,5 @@ html body #smart-health-root .smart-health-socks5-arrows button svg{width:14px;h
 
 html body #smart-health-root .smart-health-socks5-unit{
  align-self:center;white-space:nowrap;color:var(--sh-muted)!important;
- font-size:12px;font-weight:400;line-height:1;padding-right:5px;pointer-events:none;
+ font-size:12px;font-weight:400;line-height:1;padding-right:9px;pointer-events:none;
 }

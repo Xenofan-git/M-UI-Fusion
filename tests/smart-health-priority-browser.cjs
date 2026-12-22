@@ -51,6 +51,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert(await unit.isVisible());assert.equal(await unit.textContent(),'сек');
    const fit=await unit.evaluate(el=>{const input=el.previousElementSibling,arrows=el.nextElementSibling,a=input.getBoundingClientRect(),b=el.getBoundingClientRect(),c=arrows.getBoundingClientRect();return a.width>=40&&a.right<=b.left+1&&b.right<=c.left+1&&el.scrollWidth<=el.clientWidth+1;});
    assert(fit,JSON.stringify({theme,mode,skin,unit:'сек'}));
+   const checkCompact=()=>unit.evaluate(el=>{const n=el.previousElementSibling,s=getComputedStyle(n),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=s.font;return {width:el.parentElement.offsetWidth,padding:parseFloat(getComputedStyle(el).paddingRight),fitsFourDigits:n.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)>=ctx.measureText('3600').width};});
+   for(const width of [390,1440]){
+     await page.setViewportSize({width,height:850});
+     const compact=await checkCompact();
+     assert(compact.width<=104&&compact.padding>=9&&compact.fitsFourDigits,JSON.stringify({theme,mode,skin,width,compact}));
+   }
+   await page.setViewportSize({width:390,height:850});
    await rows.nth(0).locator('.swift-picker-selection').click();
    await page.locator('.swift-picker-menu:visible li').filter({hasText:/^LaLune$/}).click();
    assert.equal(await rows.nth(0).locator('select').inputValue(),'LaLune');
