@@ -74,12 +74,18 @@ assert s.recv(1024)==b"gateway-test"
 			t.Fatalf("probe %s expected %v, err=%v output=%s", proto, want, err, out)
 		}
 	}
+	t.Log("baseline before enable")
 	probe("tcp", true)
 	if err := m.applyTProxy(c); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.tproxyVerify(); err != nil {
 		t.Fatal(err)
+	}
+	t.Log("after enable")
+	state, err := tproxyHostInspect()
+	if err != nil || state.ruleIface != "lablan" {
+		t.Fatalf("policy must be ingress-scoped: %+v %v", state, err)
 	}
 	probe("tcp", true)
 	probe("udp", true)

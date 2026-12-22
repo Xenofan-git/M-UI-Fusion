@@ -205,6 +205,9 @@ func (m *CoreManager) applyTProxy(c TProxySettings) error {
 	m.coreLifecycle.Lock()
 	defer m.coreLifecycle.Unlock()
 	old := m.tproxySnapshot()
+	if old.Enabled && c.Enabled && old.Interface != c.Interface {
+		return fmt.Errorf("disable TProxy before switching LAN interfaces")
+	}
 	if !c.Enabled {
 		if err = tproxyDeactivate(); err != nil {
 			return err

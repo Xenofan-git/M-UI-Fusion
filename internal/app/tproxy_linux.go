@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -178,6 +177,7 @@ type tproxyHostState struct {
 	ownTable   bool
 	exactRule  bool
 	exactRoute bool
+	ruleIface  string
 }
 
 // Check the full rule inventory, not just absence of one matching substring.
@@ -240,8 +240,13 @@ func tproxyHostInspect() (tproxyHostState, error) {
 		mark := fmt.Sprint(r["fwmark"])
 		mask := fmt.Sprint(r["fwmask"])
 		if prio == tproxyPriority || table == tproxyRouteTable {
-			if prio == tproxyPriority && table == tproxyRouteTable && mark == tproxyMark && mask == tproxyMark && !state.exactRule {
+			iface := fmt.Sprint(r["iif"])
+			if iface == "<nil>" {
+				iface = fmt.Sprint(r["iifname"])
+			}
+			if prio == tproxyPriority && table == tproxyRouteTable && mark == tproxyMark && mask == tproxyMark && validTProxyInterface(iface) && !state.exactRule {
 				state.exactRule = true
+				state.ruleIface = iface
 				continue
 			}
 			return state, fmt.Errorf("policy rule conflict: priority %s/table %s", prio, table)
@@ -304,6 +309,9 @@ func tproxyPreflight(c TProxySettings) error {
 	if err != nil {
 		return err
 	}
+	if state.exactRule && state.ruleIface != c.Interface {
+		return fmt.Errorf("disable TProxy before switching LAN interfaces")
+	}
 	_, err = tproxyCmd(tproxyRules(c, state.ownTable), "nft", "-c", "-f", "-")
 	return err
 }
@@ -316,6 +324,9 @@ func tproxyActivate(c TProxySettings) error {
 	if err != nil {
 		return err
 	}
+	if state.exactRule && state.ruleIface != c.Interface {
+		return fmt.Errorf("disable TProxy before switching LAN interfaces")
+	}
 	rules := tproxyRules(c, state.ownTable)
 	if _, err = tproxyCmd(rules, "nft", "-c", "-f", "-"); err != nil {
 		return err
@@ -323,7 +334,7 @@ func tproxyActivate(c TProxySettings) error {
 	addedRule, addedRoute := false, false
 	rollback := func() {
 		if addedRule {
-			_, _ = tproxyCmd("", "ip", "-4", "rule", "del", "pref", tproxyPriority, "fwmark", tproxyMaskedMark, "lookup", tproxyRouteTable)
+			_, _ = tproxyCmd("", "ip", "-4", "rule", "del", "pref", tproxyPriority, "iif", c.Interface, "fwmark", tproxyMaskedMark, "lookup", tproxyRouteTable)
 		}
 		if addedRoute {
 			_, _ = tproxyCmd("", "ip", "-4", "route", "del", "local", "0.0.0.0/0", "dev", "lo", "table", tproxyRouteTable)
@@ -336,7 +347,7 @@ func tproxyActivate(c TProxySettings) error {
 		addedRoute = true
 	}
 	if !state.exactRule {
-		if _, err = tproxyCmd("", "ip", "-4", "rule", "add", "pref", tproxyPriority, "fwmark", tproxyMaskedMark, "lookup", tproxyRouteTable); err != nil {
+		if _, err = tproxyCmd("", "ip", "-4", "rule", "add", "pref", tproxyPriority, "iif", c.Interface, "fwmark", tproxyMaskedMark, "lookup", tproxyRouteTable); err != nil {
 			rollback()
 			return err
 		}
@@ -354,7 +365,7 @@ func tproxyVerifyHost(c TProxySettings) error {
 	if err != nil {
 		return err
 	}
-	if !state.ownTable || !state.exactRule || !state.exactRoute {
+	if !state.ownTable || !state.exactRule || !state.exactRoute || state.ruleIface != c.Interface {
 		return fmt.Errorf("TProxy firewall or policy route is missing")
 	}
 	out, err := tproxyCmd("", "nft", "list", "chain", "inet", tproxyTable, "preroute")
@@ -364,6 +375,15 @@ func tproxyVerifyHost(c TProxySettings) error {
 	if !strings.Contains(string(out), fmt.Sprintf("iifname %q", c.Interface)) || !strings.Contains(string(out), c.Subnet) {
 		return fmt.Errorf("TProxy firewall does not match the selected LAN")
 	}
+	if len(c.Clients) == 0 && strings.Contains(string(out), "ether saddr") {
+		return fmt.Errorf("TProxy client scope differs")
+	}
+	for _, mac := range c.Clients {
+		if !strings.Contains(string(out), mac) {
+			return fmt.Errorf("TProxy client scope differs")
+		}
+	}
+
 	return nil
 }
 
@@ -375,20 +395,18 @@ func tproxyDeactivate() error {
 	if !state.ownTable {
 		return nil
 	}
-	// First stop marking packets, then delete only the exact owned route.
-	if _, err = tproxyCmd("", "nft", "delete", "table", "inet", tproxyTable); err != nil {
-		return err
-	}
-	var errs []error
+	// Keep the fail-closed guard until policy entries are gone, so a partial
+	// cleanup remains owned and can be retried without touching other tables.
 	if state.exactRule {
-		if _, e := tproxyCmd("", "ip", "-4", "rule", "del", "pref", tproxyPriority, "fwmark", tproxyMaskedMark, "lookup", tproxyRouteTable); e != nil {
-			errs = append(errs, e)
+		if _, err := tproxyCmd("", "ip", "-4", "rule", "del", "pref", tproxyPriority, "iif", state.ruleIface, "fwmark", tproxyMaskedMark, "lookup", tproxyRouteTable); err != nil {
+			return err
 		}
 	}
 	if state.exactRoute {
-		if _, e := tproxyCmd("", "ip", "-4", "route", "del", "local", "0.0.0.0/0", "dev", "lo", "table", tproxyRouteTable); e != nil {
-			errs = append(errs, e)
+		if _, err := tproxyCmd("", "ip", "-4", "route", "del", "local", "0.0.0.0/0", "dev", "lo", "table", tproxyRouteTable); err != nil {
+			return err
 		}
 	}
-	return errors.Join(errs...)
+	_, err = tproxyCmd("", "nft", "delete", "table", "inet", tproxyTable)
+	return err
 }

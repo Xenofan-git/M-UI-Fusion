@@ -14,7 +14,7 @@ IPv6 и непроксируемые протоколы выбранных кл�
 действуют правила. Локальный DNS (включая DNS, выданный DHCP) сохраняется
 неизменным, внешние IPv4 DNS-запросы перехватываются. Это не обещание
 отсутствия DNS-утечек или полного IPv6-туннелирования, а также не гарантия
-отсутствия короткого окна до восстановления правил при загрузке ОС.
+отсутствия короткого окна до восстановления правил при загрузке ОС. Правило policy routing ограничено входящим LAN-интерфейсом, sysctl и проверки обратного пути не изменяются. При смене интерфейса сначала отключите TProxy.
 Динамический MAC надо обновлять в списке клиентов. Подтверждайте фактические
 маршруты на своём устройстве.
 
@@ -38,7 +38,7 @@ Tailscale are excluded. External IPv6 and other non-proxied external
 traffic are blocked while rules are installed. Local DHCP-provided DNS
 is unchanged; external IPv4 DNS queries are intercepted. This is not a
 DNS-leak guarantee or IPv6 tunneling, nor a guarantee of no brief window
-before rule restoration during system startup. Randomized MAC addresses
+before rule restoration during system startup. Policy routing is limited to the ingress LAN interface; reverse-path checks and sysctls are unchanged. Disable TProxy before switching interfaces. Randomized MAC addresses
 must be refreshed. Verify real client connectivity.
 
 Disable removes only the owned nftables table and exact policy entries.
