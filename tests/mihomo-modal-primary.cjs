@@ -10,8 +10,8 @@ const locales=read('web/i18n-locales.js');
 const css=read('web/color-skins.css');
 const keys=[
  'static/color-skins.css?v=116',
- 'static/mihomo-settings.css?v=145',
- 'static/mihomo-settings.js?v=141',
+ 'static/mihomo-settings.css?v=146',
+ 'static/mihomo-settings.js?v=142',
  'static/i18n.js?v=128',
  'static/i18n-locales.js?v=122'
 ];
