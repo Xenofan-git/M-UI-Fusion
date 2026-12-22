@@ -786,6 +786,9 @@ stop_checked() {
 remove_installation() {
     # Never remove the data directory, TLS files or any unowned network rules.
     stop_checked || die "could not stop existing m-ui service"
+    if [[ -x "$BIN_PATH" && -f "$DATA_DIR/state.json" ]] && "$BIN_PATH" help | grep -q 'm-ui tproxy-stop'; then
+        "$BIN_PATH" tproxy-stop --data-dir "$DATA_DIR" || die "could not detach the panel's TProxy rules"
+    fi
     if [[ "$INIT_SYSTEM" == systemd && -f "$SYSTEMD_UNIT" ]]; then
         systemctl disable m-ui >/dev/null || die "could not disable m-ui"
         rm -f -- "$SYSTEMD_UNIT"
@@ -984,6 +987,9 @@ stop_checked || die "could not stop existing m-ui service safely"
 save_transaction || die "could not preserve previous installation"
 TRANSACTION=1
 if [[ "$ACTION" == reinstall && -d "$DATA_DIR" ]]; then
+    if [[ -x "$BIN_PATH" && -f "$DATA_DIR/state.json" ]] && "$BIN_PATH" help | grep -q 'm-ui tproxy-stop'; then
+        "$BIN_PATH" tproxy-stop --data-dir "$DATA_DIR" || die "could not detach the panel's TProxy rules"
+    fi
     clean_candidate="$(mktemp -d "$INSTALL_DIR/data.before-reinstall.XXXXXX")"
     rmdir "$clean_candidate"
     mv -- "$DATA_DIR" "$clean_candidate"

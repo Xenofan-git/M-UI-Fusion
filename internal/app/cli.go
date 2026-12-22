@@ -28,6 +28,31 @@ func runCLI(args []string) (bool, error) {
 		return true, runConfigureCLI(args[1:])
 	case "settings":
 		return true, runSettingsCLI(args[1:])
+	case "tproxy-stop":
+		fs := flag.NewFlagSet("tproxy-stop", flag.ContinueOnError)
+		dataDir := fs.String("data-dir", "", "data directory (panel must be stopped)")
+		if err := fs.Parse(args[1:]); err != nil {
+			return true, err
+		}
+		if fs.NArg() != 0 {
+			return true, fmt.Errorf("unexpected tproxy-stop argument")
+		}
+		m, err := cliManager(*dataDir)
+		if err != nil {
+			return true, err
+		}
+		c := m.tproxySnapshot()
+		if !c.Enabled {
+			return true, nil
+		}
+		if err := tproxyDeactivate(); err != nil {
+			return true, err
+		}
+		c.Enabled = false
+		if err := m.tproxySetConfig(c); err != nil {
+			return true, err
+		}
+		return true, m.writeConfig()
 	case "docker-core-health":
 		return true, runDockerCoreHealth(args[1:])
 	case "help", "--help", "-h":
@@ -42,6 +67,7 @@ func printCLIUsage(w io.Writer) {
 	fmt.Fprintln(w, "m-ui commands:")
 	fmt.Fprintln(w, "  m-ui version")
 	fmt.Fprintln(w, "  m-ui settings [--data-dir PATH]")
+	fmt.Fprintln(w, "  m-ui tproxy-stop [--data-dir PATH] (panel service stopped)")
 	fmt.Fprintln(w, "  m-ui configure [--data-dir PATH] [--listen-ip IP] [--port PORT] [--path PATH]")
 	fmt.Fprintln(w, "                 [--username NAME] [--password VALUE | --password-stdin] [--core-path PATH]")
 	fmt.Fprintln(w, "                 [--domain DOMAIN] [--cert CERT_FILE --key KEY_FILE]")

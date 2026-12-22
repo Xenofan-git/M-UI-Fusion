@@ -255,6 +255,9 @@ func readBackupEntry(reader *zip.ReadCloser, name string, limit uint64) ([]byte,
 func (a *App) importBackup(source multipart.File, replaceIdentity bool) (restoreOutcome, error) {
 	m := a.manager
 	var outcome restoreOutcome
+	if m.tproxySnapshot().Enabled {
+		return outcome, fmt.Errorf("disable TProxy before restoring a panel backup")
+	}
 	temporary, err := os.CreateTemp(m.dataDir, "restore-*.zip")
 	if err != nil {
 		return outcome, err
@@ -306,6 +309,19 @@ func (a *App) importBackup(source multipart.File, replaceIdentity bool) (restore
 	var restored State
 	if err := json.Unmarshal(stateData, &restored); err != nil {
 		return outcome, fmt.Errorf("state.json 无效: %w", err)
+	}
+	// Network activation is host-specific; retain the imported selection but
+	// never silently enable interception from a restored user backup.
+	if restored.TProxy != nil {
+		if restored.TProxy.Enabled {
+			outcome.Warnings = append(outcome.Warnings, "TProxy settings restored disabled; review the LAN before enabling")
+		}
+		restored.TProxy.Enabled = false
+		c, e := normalizeTProxySettings(*restored.TProxy)
+		if e != nil {
+			return outcome, e
+		}
+		restored.TProxy = &c
 	}
 	restored.Settings.IPInfoToken, err = normalizeIPInfoToken(restored.Settings.IPInfoToken)
 	if err != nil {
@@ -415,6 +431,10 @@ func (a *App) importBackup(source multipart.File, replaceIdentity bool) (restore
 	m.warpMu.Lock()
 	defer m.warpMu.Unlock()
 	m.mu.Lock()
+	if tproxyConfig(m.state).Enabled {
+		m.mu.Unlock()
+		return outcome, fmt.Errorf("disable TProxy before restoring a panel backup")
+	}
 	m.state = restored
 	m.versionCache = ""
 	err = m.saveLocked()

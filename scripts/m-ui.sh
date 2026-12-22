@@ -379,6 +379,9 @@ uninstall() {
         rc-update del m-ui default >/dev/null 2>&1 || true
         rm -f /etc/init.d/m-ui
     fi
+    if [[ -x "$BIN" && -f "$DATA_DIR/state.json" ]] && "$BIN" help | grep -q 'm-ui tproxy-stop'; then
+        "$BIN" tproxy-stop --data-dir "$DATA_DIR" || die "could not detach TProxy rules; binaries retained"
+    fi
     rm -f /usr/local/bin/m-ui
     read -rp "$(tf p_purge "$DATA_DIR")" purge
     if [[ "$purge" =~ ^[Yy]$ ]]; then

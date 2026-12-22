@@ -1,0 +1,115 @@
+(() => {
+  "use strict";
+  const el = id => document.getElementById("tproxy-" + id);
+  const ru = () => (window.muiGetAppliedLang?.() || window.muiGetLang?.() || "ru") === "ru";
+  const tr = (r, e) => ru() ? r : e;
+  let view = null, busy = false, chosen = new Set(), loadedNetwork = null;
+  function labels() {
+    el("nav-label").textContent=tr("Настройки TProxy","TProxy Settings");
+    if(document.getElementById("view-tproxy")?.classList.contains("active")) document.getElementById("crumb").textContent=el("nav-label").textContent;
+    const items = {
+      title:["Прозрачный прокси","Transparent proxy"],
+      "iface-label":["Сетевой интерфейс","Network interface"],
+      "iface-help":["Только выделенная локальная сеть. Системный трафик и VPN хоста не перехватываются.","Dedicated LAN only. Host and VPN traffic are not intercepted."],
+      "port-label":["Порт TProxy","TProxy port"],
+      "port-help":["Внутренний порт Mihomo, не публикуется в сеть.","Internal Mihomo port, not published to the network."],
+      "scope-label":["Клиенты","Clients"],
+      "scope-help":["Все устройства или только выбранные MAC-адреса.","All devices or selected MAC addresses."],
+      "policy-label":["Политика маршрутизации","Routing policy"],
+      "policy-help":["Используются действующие правила и балансировщики Mihomo. Локальная сеть и Tailscale исключены из перехвата.","Uses existing Mihomo rules and groups. Local and Tailscale networks are excluded."],
+      "limit-label":["DNS и IPv6","DNS and IPv6"],
+      "limit-help":["Внешние IPv4 TCP/UDP-запросы перехватываются; локальный DNS не изменяется. IPv6 и прочий внешний непроксируемый трафик выбранных клиентов блокируются.","External IPv4 TCP/UDP is intercepted; local DNS is unchanged. IPv6 and other non-proxied external traffic of selected clients are blocked."],
+      apply:["Включить / применить","Enable / apply"],disable:["Отключить","Disable"],refresh:["Обновить","Refresh"]
+    };
+    for (const [id, text] of Object.entries(items)) if (el(id)) el(id).textContent = tr(...text);
+    el("scope").options[0].textContent=tr("Все клиенты","All clients");
+    el("scope").options[1].textContent=tr("Выбранные клиенты","Selected clients");
+  }
+  function status(message) {el("status").textContent = message;}
+  function actionButtons() {
+    const supported = view?.supported === true;
+    el("apply").disabled=busy || !supported || !el("network").value || (el("scope").value==="selected" && chosen.size===0);
+    el("disable").disabled=busy || !supported || !view?.config?.enabled;
+    el("network").disabled=busy || !supported;
+    el("scope").disabled=busy || !supported;
+    el("refresh").disabled=busy;
+  }
+  function selection() {
+    const index=el("network").value;
+    if (index==="") return null;
+    return view?.networks?.[Number(index)] || null;
+  }
+  function renderClients() {
+    const box=el("clients");
+    box.replaceChildren();
+    if (el("scope").value!=="selected") { actionButtons(); return; }
+    const net=selection();
+    const rows = net && loadedNetwork===net.interface ? view.clients||[] : [];
+    const list = new Map(rows.map(c=>[c.mac,c.ip]));
+    for (const mac of chosen) if(!list.has(mac))list.set(mac,"");
+    for (const [mac,ip] of list) {
+      const label=document.createElement("label"); label.className="setting-row"; label.style.cursor="pointer";
+      const input=document.createElement("input"); input.type="checkbox";input.checked=chosen.has(mac);
+      input.disabled=busy;
+      input.addEventListener("change",()=>{if(input.checked)chosen.add(mac);else chosen.delete(mac);actionButtons();});
+      const text=document.createElement("span");text.textContent=(ip ? ip+"  ·  " : "")+mac;
+      label.append(text,input);box.append(label);
+    }
+    const p=document.createElement("p");p.className="subtitle";
+    p.textContent=tr("Введите MAC-адрес устройства вручную, если его нет в списке. Случайный MAC следует обновлять при его изменении.","Enter the MAC manually if it is not in the list. Update randomized MAC addresses when they change.");
+    box.append(p);
+    const row=document.createElement("div");row.style.display="flex";row.style.gap="8px";
+    const input=document.createElement("input");input.placeholder="02:00:00:00:00:01";input.setAttribute("aria-label","MAC");input.disabled=busy;
+    const add=document.createElement("button");add.type="button";add.className="outline-btn";add.textContent=tr("Добавить","Add");add.disabled=busy;
+    add.addEventListener("click",()=>{const mac=input.value.trim().toLowerCase();if(!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)||parseInt(mac.slice(0,2),16)&1||mac==="00:00:00:00:00:00"){status(tr("Некорректный MAC-адрес","Invalid MAC address"));return;}chosen.add(mac);renderClients();});
+    row.append(input,add);box.append(row);actionButtons();
+  }
+  function render(v) {
+    view=v;labels();
+    const c=v.config||{};
+    const select=el("network");select.replaceChildren();
+    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=tr("Выбрать интерфейс","Select interface");select.append(placeholder);
+    (v.networks||[]).forEach((n,i)=>{
+      const op=document.createElement("option");op.value=String(i);op.textContent=n.interface+" · "+n.subnet;select.append(op);
+      if(c.interface===n.interface && c.subnet===n.subnet)select.value=String(i);
+    });
+    chosen=new Set(c.clients||[]);loadedNetwork=v.clientInterface||null;
+    el("scope").value=chosen.size?"selected":"all";
+    el("port").value=String(v.port||17893);
+    status(!v.supported?tr("Недоступно","Unavailable")+": "+(v.reason||""):v.active?tr("Активен — правила подтверждены","Active — rules verified"):c.enabled?tr("Включён, но не готов","Enabled, not ready")+(v.reason?": "+v.reason:""):tr("Выключен","Disabled"));
+    renderClients();actionButtons();
+  }
+  async function fetchAPI(opts, query="") {
+    // api() is the panel's authenticated, base-path-aware API.
+    return api("/api/tproxy"+query,opts||{});
+  }
+  async function load() {
+    if(busy)return;
+    busy=true;actionButtons();
+    try {render(await fetchAPI());} catch(e){status(e.message);}
+    finally{busy=false;actionButtons();}
+  }
+  async function change(enabled) {
+    if(busy||!view?.supported)return;
+    const n=selection();const c=view.config||{};
+    if(enabled && (!n||(el("scope").value==="selected" && !chosen.size)))return;
+    const input={enabled,interface:n?.interface||c.interface||"",subnet:n?.subnet||c.subnet||"",clients:el("scope").value==="selected"?Array.from(chosen):[]};
+    if(!await muiConfirm(enabled?tr("Применить TProxy к выбранной локальной сети? При первом включении Mihomo кратковременно перезапустится. При отказе прокси внешний трафик выбранных клиентов блокируется.","Apply TProxy to this LAN? Mihomo restarts briefly on first activation. If the proxy fails, the selected clients' external traffic is blocked."):tr("Отключить TProxy? Клиенты снова будут использовать обычный шлюз.","Disable TProxy? Clients will use the ordinary gateway again.")))return;
+    busy=true;actionButtons();
+    try {render(await fetchAPI({method:"POST",body:JSON.stringify(input)}));}
+    catch(e){status(e.message);}
+    finally{busy=false;actionButtons();}
+  }
+  el("apply").onclick=()=>change(true);el("disable").onclick=()=>change(false);el("refresh").onclick=load;
+  el("network").onchange=async()=>{
+    chosen.clear();renderClients();const n=selection();if(!n)return;
+    try {
+      const v=await fetchAPI({}, "?interface="+encodeURIComponent(n.interface));
+      if(selection()?.interface===n.interface){view.clients=v.clients||[];loadedNetwork=v.clientInterface||null;renderClients();}
+    } catch(e){status(e.message);}
+  };
+  el("scope").onchange=renderClients;
+  window.addEventListener("mui-langchange",()=>{labels();renderClients();});
+  window.MUITProxy={load};
+  labels();
+})();

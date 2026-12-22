@@ -611,6 +611,7 @@ type TrafficTotals struct {
 }
 
 type State struct {
+	TProxy                *TProxySettings         `json:"tproxy,omitempty"`
 	SmartHealth           *SmartHealthSettings    `json:"smartHealth,omitempty"`
 	Settings              Settings                `json:"settings"`
 	Inbounds              []Inbound               `json:"inbounds"`
@@ -736,6 +737,7 @@ func Run(buildVersion string) {
 	// 已保存的 VPNGate 出站在面板启动时就恢复拨号，不用等用户再点一次保存。
 	go manager.syncVPNGateTasks()
 	app := &App{manager: manager, restart: make(chan struct{}, 1)}
+	manager.restoreTProxy()
 	// Start Mihomo together with the panel. A bad or missing core/config should
 	// not make the management UI unreachable: keep serving the panel and expose
 	// the actionable error in the runtime log so the operator can fix it and
@@ -746,6 +748,7 @@ func Run(buildVersion string) {
 		manager.addLogLocked("Mihomo 自动启动失败: " + err.Error())
 		manager.mu.Unlock()
 	}
+	go manager.monitorTProxy()
 	// Subscriptions begin after Mihomo startup; never race its initial config.
 	go manager.monitorOutboundSubscriptions()
 	go manager.monitorCoreWatchdog()
@@ -1048,6 +1051,7 @@ func (a *App) panelRoutes(serveSubscriptions bool) http.Handler {
 	mux.HandleFunc("/api/client-mesh/", a.auth(a.handleClientMesh))
 	mux.HandleFunc("/api/multi-control", a.auth(a.handleMultiControl))
 	mux.HandleFunc("/api/multi-control/", a.auth(a.handleMultiControl))
+	mux.HandleFunc("/api/tproxy", a.auth(a.handleTProxy))
 	mux.HandleFunc("/api/mihomo/settings", a.auth(a.handleMihomoSettings))
 	mux.HandleFunc("/api/mihomo/smart-health", a.auth(a.handleSmartHealth))
 	mux.HandleFunc("/api/mihomo/rules", a.auth(a.handleMihomoRoutingRules))
@@ -2835,6 +2839,23 @@ func renderStateConfig(state State) ([]byte, error) {
 		}
 		rendered[inbound.Name] = true
 		listeners = append(listeners, listener)
+	}
+	if tproxy := tproxyConfig(state); tproxy.Enabled {
+		if _, err := normalizeTProxySettings(tproxy); err != nil {
+			return nil, err
+		}
+		if rendered[tproxyListenerName] {
+			return nil, fmt.Errorf("reserved TProxy listener name already in use")
+		}
+		for _, listener := range listeners {
+			if fmt.Sprint(listener["port"]) == fmt.Sprint(tproxyPort) {
+				return nil, fmt.Errorf("reserved TProxy port already in use")
+			}
+		}
+		if reserved := reservedPanelPortConflict(state.Settings, "127.0.0.1", tproxyPort); reserved != "" {
+			return nil, fmt.Errorf("reserved TProxy port conflicts with %s", reserved)
+		}
+		listeners = append(listeners, map[string]any{"name": tproxyListenerName, "type": "tproxy", "listen": "127.0.0.1", "port": tproxyPort, "udp": true})
 	}
 	config["listeners"] = listeners
 	data, err := marshalYAML(config)
