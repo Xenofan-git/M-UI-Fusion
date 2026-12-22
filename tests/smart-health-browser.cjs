@@ -44,6 +44,9 @@ try{
  await page.locator('.smart-health-intervals > summary').click();
  await page.locator('.smart-health-controls-section > summary').click();
  assert.equal(await page.locator('#smart-health-normal').inputValue(),'180');
+ assert.equal(await page.locator('#smart-health-socks5-priority').isChecked(),true,'old settings must default to enabled');
+ await page.locator('label.smart-health-switch').filter({has:page.locator('#smart-health-socks5-priority')}).click();
+ assert.equal(await page.locator('#smart-health-socks5-priority').isChecked(),false);
  assert.equal(await page.locator('.smart-health-controls-section .smart-health-catalog #smart-health-save').count(),1);
  const row=await page.locator('.smart-health-service-row').first().boundingBox();assert(row.height<=42,'list too tall: '+row.height);
  assert(row.x>=0&&row.x+row.width<=width,'catalog overflows viewport');
@@ -59,7 +62,7 @@ try{
  await page.locator('#smart-health-save').click();
  await page.waitForFunction(()=>window.__requests.some(x=>x.method==='PUT'));
  const body=await page.evaluate(()=>JSON.parse(window.__requests.find(x=>x.method==='PUT').body));
- assert.deepEqual(body,{enabled:true,normalSeconds:180,degradedSeconds:60,offlineSeconds:12,services:['yandex-doh','yandex-dot'],catalog});
+ assert.deepEqual(body,{enabled:true,socks5Priority:false,normalSeconds:180,degradedSeconds:60,offlineSeconds:12,services:['yandex-doh','yandex-dot'],catalog});
  await page.locator('#smart-health-pending').waitFor({state:'visible'});
  assert.match(await page.locator('#smart-health-mode').textContent(),/Ожидает перезапуска/);
  const dialog=page.locator('.mui-dialog-panel');
@@ -73,10 +76,12 @@ try{
  await dialog.waitFor({state:'visible'});
  await dialog.getByRole('button',{name:'Перезапустить Mihomo',exact:true}).click();
  await page.waitForFunction(()=>window.__restarts===1&&document.querySelector('#smart-health-mode').textContent==='Штатный');
+ await page.locator('label.smart-health-switch').filter({has:page.locator('#smart-health-socks5-priority')}).click();
  await page.locator('#smart-health-offline').fill('14');
  await page.locator('#smart-health-offline').dispatchEvent('change');
  await page.locator('#smart-health-save').click();
  await page.waitForFunction(()=>window.__data.settings.offlineSeconds===14);
+ assert.equal(await page.evaluate(()=>window.__data.settings.socks5Priority),true);
  assert.equal(await dialog.count(),0,'interval changes must not offer restart');
  assert.equal(await page.evaluate(()=>window.__restarts),1);
  await page.evaluate(()=>{

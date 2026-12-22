@@ -14,7 +14,7 @@
   <script src="static/color-skins.js"></script>
   <link rel="stylesheet" href="static/liquid-glass.css">
   <link rel="stylesheet" href="static/liquid-tabbar.css" data-ui-only="liquid">
-  <link rel="stylesheet" href="static/mihomo-settings.css?v=145">
+  <link rel="stylesheet" href="static/mihomo-settings.css?v=146">
   <link rel="stylesheet" href="static/multi-control.css">
   <link rel="stylesheet" href="static/inbound-sync.css">
   <link rel="stylesheet" href="static/cross-subscriptions.css">
@@ -1155,13 +1155,14 @@
   <div id="smart-health-root" class="basics-sections">
     <details class="basics-section smart-health-general" open><summary>Общие</summary><div class="basics-section-body">
       <div class="basics-row"><div><label for="smart-health-enabled">Smart Health Monitor</label><p>Адаптивный опрос узлов и независимая диагностика доступности сети.</p></div><div class="basics-control switch-control"><label class="smart-health-switch"><input id="smart-health-enabled" type="checkbox" role="switch"><span></span></label></div></div>
+      <div class="basics-row"><div><label for="smart-health-socks5-priority">Приоритет проверки SOCKS5</label><p>Проверять SOCKS5 первыми в каждом цикле, даже в аварийном режиме.</p></div><div class="basics-control switch-control"><label class="smart-health-switch"><input id="smart-health-socks5-priority" type="checkbox" role="switch" checked aria-label="Приоритет проверки SOCKS5"><span></span></label></div></div>
       <div class="basics-row"><div><label>Режим работы</label><p id="smart-health-info"></p></div><div class="basics-control"><strong id="smart-health-mode" role="status">Загрузка…</strong></div></div>
       <p id="smart-health-pending" class="mihomo-muted" hidden>Для передачи расписания проверок между ядром и монитором сохраните настройки и один раз перезапустите Mihomo. При смене режимов перезапуск не нужен.</p>
     </div></details>
     <details class="basics-section smart-health-intervals"><summary>Интервалы опроса</summary><div class="basics-section-body">
       <div class="basics-row"><div><label for="smart-health-normal">Штатный, сек.</label><p>Хотя бы один прокси доступен.</p></div><div class="basics-control"><input id="smart-health-normal" type="number" min="30" max="3600" value="180"></div></div>
       <div class="basics-row"><div><label for="smart-health-degraded">Ускоренный, сек.</label><p>Контрольные сервисы доступны, прокси не отвечают.</p></div><div class="basics-control"><input id="smart-health-degraded" type="number" min="10" max="3600" value="60"></div></div>
-      <div class="basics-row"><div><label for="smart-health-offline">Аварийный, сек.</label><p>Проверяются только выбранные контрольные сервисы.</p></div><div class="basics-control"><input id="smart-health-offline" type="number" min="5" max="3600" value="10"></div></div>
+      <div class="basics-row"><div><label for="smart-health-offline">Аварийный, сек.</label><p>Проверяются контрольные сервисы и, если включён приоритет, SOCKS5.</p></div><div class="basics-control"><input id="smart-health-offline" type="number" min="5" max="3600" value="10"></div></div>
     </div></details>
     <details class="basics-section smart-health-controls-section"><summary>Контрольные сервисы</summary><div class="basics-section-body">
       <p class="mihomo-muted smart-health-guidance" style="font-weight:600">Запросы IPv4 напрямую. Выбирайте ресурсы, которые в основном всегда доступны в вашей стране; доступность зависит от маршрута и вашего интернет провайдера. Вы можете изменять, удалять и добавлять сервисы.</p>
@@ -2078,10 +2079,10 @@
   <script src="static/liquid-glass-gl.js" data-ui-only="liquid"></script>
   <script src="static/liquid-tabbar.js?v=2" data-ui-only="liquid"></script>
   <script src="static/swiftui-components.js"></script>
-  <script src="static/mihomo-balancer-servers.js?v=144"></script>
+  <script src="static/mihomo-balancer-servers.js?v=145"></script>
   <script src="static/mihomo-rule-lists.js"></script>
-  <script src="static/mihomo-settings.js?v=141"></script>
-  <script src="static/smart-health.js?v=7"></script>
+  <script src="static/mihomo-settings.js?v=142"></script>
+  <script src="static/smart-health.js?v=8"></script>
   <script src="static/multi-control.js"></script>
   <script src="static/inbound-sync.js"></script>
   <script src="static/cross-subscriptions.js"></script>

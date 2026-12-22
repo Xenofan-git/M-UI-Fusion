@@ -6,7 +6,7 @@ umask 077
 cd "$(dirname "$0")/.."
 root=/opt/m-ui-fusion-docker
 name=m-ui-fusion
-image=ghcr.io/xenofan-git/m-ui-fusion:v1.0.0
+image=ghcr.io/xenofan-git/m-ui-fusion:v1.0.1
 fixture=mui-ci-unrelated
 test ! -e "$root"
 ! docker container inspect "$name" >/dev/null 2>&1

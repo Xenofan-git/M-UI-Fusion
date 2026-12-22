@@ -98,7 +98,7 @@
     const signature=JSON.stringify([data.settings,data.catalog]);
     if(!loaded||(!dirty&&signature!==lastSettings)){
       const s=data.settings;lastSettings=signature;
-      el('enabled').checked=!!s.enabled;el('normal').value=s.normalSeconds;el('degraded').value=s.degradedSeconds;el('offline').value=s.offlineSeconds;
+      el('enabled').checked=!!s.enabled;el('socks5-priority').checked=s.socks5Priority!==false;el('normal').value=s.normalSeconds;el('degraded').value=s.degradedSeconds;el('offline').value=s.offlineSeconds;
       catalog=(data.catalog||[]).map(x=>({...x}));
       selected=new Set(s.services);
       renderCatalog();
@@ -126,7 +126,7 @@
     revision++;busy=true;el('save').disabled=true;
     const inputs=[...root.querySelectorAll('input,button')].filter(x=>x!==el('save')&&!editor.contains(x));inputs.forEach(x=>x.disabled=true);
     try{
-      const body={enabled:el('enabled').checked,normalSeconds:Number(el('normal').value),degradedSeconds:Number(el('degraded').value),offlineSeconds:Number(el('offline').value),services:catalog.filter(x=>selected.has(x.id)).map(x=>x.id),catalog:catalog.map(x=>({...x}))};
+      const body={enabled:el('enabled').checked,socks5Priority:el('socks5-priority').checked,normalSeconds:Number(el('normal').value),degradedSeconds:Number(el('degraded').value),offlineSeconds:Number(el('offline').value),services:catalog.filter(x=>selected.has(x.id)).map(x=>x.id),catalog:catalog.map(x=>({...x}))};
       const data=await api('/api/mihomo/smart-health',{method:'PUT',body:JSON.stringify(body)});
       dirty=false;lastSettings='';fill(data);el('message').textContent=ru()?'Настройки сохранены':'Settings saved';
       if(data.status.pending){

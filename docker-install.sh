@@ -5,7 +5,7 @@ umask 077
 export PATH="$PATH:/usr/sbin:/sbin"
 NAME=m-ui-fusion
 ROOT=/opt/m-ui-fusion-docker
-IMAGE=ghcr.io/xenofan-git/m-ui-fusion:v1.0.0
+IMAGE=ghcr.io/xenofan-git/m-ui-fusion:v1.0.1
 LABEL=io.m-ui-fusion.managed
 ACTION= PORT= LOCAL=0 CONFIRMED_PURGE=0
 die(){ echo "[m-ui Docker] ERROR: $*" >&2; exit 1; }
@@ -212,7 +212,7 @@ target="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
 [[ "$(docker image inspect "$target" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')" == https://github.com/Xenofan-git/M-UI-Fusion ]] || die 'incorrect image source'
 [[ "$(docker image inspect "$target" --format '{{index .Config.Labels "io.m-ui-fusion.lifecycle"}}')" == v1 ]] || die 'old Docker image; lifecycle-compatible release required'
 # Verify the actual executable before a stop.
-[[ "$(docker run --rm --entrypoint /opt/m-ui/bin/m-ui "$target" version)" == v1.0.0 ]] || die 'incorrect image version'
+[[ "$(docker run --rm --entrypoint /opt/m-ui/bin/m-ui "$target" version)" == v1.0.1 ]] || die 'incorrect image version'
 created_root=0
 if [[ ! -e "$ROOT" ]]; then
  mkdir -m 0700 "$ROOT"; created_root=1
@@ -356,7 +356,7 @@ if [[ "$ACTION" == reinstall && -f "$snapshot" ]]; then
 fi
 docker_version="$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo unknown)"
 ips="$(ip -o addr show scope global | awk '{sub(/\/.*/,"",$4); printf "%s%s", s,$4; s=", "} END{print ""}')"
-printf '\n=== M-UI Fusion Docker ===\nResult: ready / Готово\nM-UI Fusion: v1.0.0\nMihomo: %s\nImage: %s\nArchitecture: %s\nDocker: %s\nContainer: %s (running)\nAutostart: unless-stopped\nIP addresses: %s\nPanel port: %s\nLocal URL: %s://%s:%s%s\nUsername: %s\nTLS: %s\nData: %s/data\nBackup directory: %s/backups\nSnapshot: %s\nLocal login page: PASS\nMihomo process: PASS\nMihomo API (authenticated): PASS\n' "$core_version" "$target" "$ARCH" "$docker_version" "$NAME" "${ips:-loopback only}" "$port" "$scheme" "$host" "$port" "$path" "$user" "$tls" "$ROOT" "$ROOT" "$([[ -f "$snapshot" ]] && echo "$snapshot" || echo none)"
+printf '\n=== M-UI Fusion Docker ===\nResult: ready / Готово\nM-UI Fusion: v1.0.1\nMihomo: %s\nImage: %s\nArchitecture: %s\nDocker: %s\nContainer: %s (running)\nAutostart: unless-stopped\nIP addresses: %s\nPanel port: %s\nLocal URL: %s://%s:%s%s\nUsername: %s\nTLS: %s\nData: %s/data\nBackup directory: %s/backups\nSnapshot: %s\nLocal login page: PASS\nMihomo process: PASS\nMihomo API (authenticated): PASS\n' "$core_version" "$target" "$ARCH" "$docker_version" "$NAME" "${ips:-loopback only}" "$port" "$scheme" "$host" "$port" "$path" "$user" "$tls" "$ROOT" "$ROOT" "$([[ -f "$snapshot" ]] && echo "$snapshot" || echo none)"
 if ((fresh)); then printf 'Initial login: PASS\nPassword: %s\n' "$password"; else echo 'Password: unchanged'; fi
 echo 'LAN/VPN: use an assigned reachable address and the printed port/path; firewall and TLS names still apply.'
 echo 'Manage: docker logs m-ui-fusion | docker restart m-ui-fusion | sudo bash docker-install.sh --update'

@@ -27,7 +27,7 @@ func TestSmartHealthDefaultsAndValidation(t *testing.T) {
 	if err := validateSmartHealth(cfg); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []SmartHealthSettings{{true, 180, 60, 10, nil, nil}, {true, 180, 60, 10, []string{"unknown"}, nil}, {true, 180, 60, 10, []string{"vk", "vk"}, nil}, {true, 30, 60, 10, []string{"vk"}, nil}} {
+	for _, c := range []SmartHealthSettings{{true, 180, 60, 10, nil, nil, nil}, {true, 180, 60, 10, []string{"unknown"}, nil, nil}, {true, 180, 60, 10, []string{"vk", "vk"}, nil, nil}, {true, 30, 60, 10, []string{"vk"}, nil, nil}} {
 		if validateSmartHealth(c) == nil {
 			t.Fatalf("accepted invalid settings: %#v", c)
 		}
@@ -438,5 +438,32 @@ func TestSmartHealthInitializationRetry(t *testing.T) {
 	}
 	if remaining := time.Until(status.Next); remaining < 179*time.Second || remaining > 180*time.Second {
 		t.Fatalf("normal interval %s", remaining)
+	}
+}
+
+func TestSmartHealthPreservesNestedFallbackSchedule(t *testing.T) {
+	proxies := []map[string]any{
+		{"name": "socks", "type": "socks5"},
+		{"name": "vless", "type": "vless"},
+		{"name": "sub-node", "type": "ss"},
+	}
+	groups := []map[string]any{
+		{"name": "Subscription", "type": "url-test", "proxies": []string{"sub-node"}, "interval": 180},
+		{"name": "Fallback", "type": "fallback", "proxies": []string{"Subscription", "socks", "vless"}, "interval": 30},
+		{"name": "NestedOnly", "type": "fallback", "proxies": []string{"Subscription", "Fallback"}, "interval": 60},
+	}
+	plan, indexes := smartGroupPlan(proxies, groups)
+	if len(plan) != 2 || !reflect.DeepEqual(indexes, []int{0}) {
+		t.Fatalf("unexpected plan: %+v, indexes %v", plan, indexes)
+	}
+	if !reflect.DeepEqual(plan[1].Members, map[string]bool{"socks": true, "vless": true}) {
+		t.Fatalf("direct leaves missing from adaptive scan: %+v", plan[1])
+	}
+	got := applySmartHealthSchedule(proxies, groups)
+	if got[0]["interval"] != 0 || got[1]["interval"] != 30 || got[2]["interval"] != 60 {
+		t.Fatalf("nested fallback must retain native checks: %+v", got)
+	}
+	if groups[0]["interval"] != 180 {
+		t.Fatal("original health interval was mutated")
 	}
 }

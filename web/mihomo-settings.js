@@ -1198,6 +1198,7 @@
     for(const field of form.querySelectorAll('#outbound-form-panel [name]'))field.disabled=!!field.closest('[hidden]');
     syncSnellOutboundForm();
     syncGroupDefaultOptions();
+    window.MUIBalancerServers?.refreshPriority?.();
   }
   function syncSnellOutboundForm(){
     const form=$('#mihomo-outbound-form');if(!form?.elements.snellVersion)return;
@@ -1208,11 +1209,13 @@
     form.elements.snellObfsHost.disabled=!form.elements.snellObfsMode.value;
   }
   function syncGroupDefaultOptions(selected){
-    const form=$('#mihomo-outbound-form'),members=Array.from(form.elements.proxies.selectedOptions).map(option=>option.value),current=selected??form.elements.defaultSelected.value;
+    const form=$('#mihomo-outbound-form'),members=orderedMembers(form),current=selected??form.elements.defaultSelected.value;
     form.elements.defaultSelected.innerHTML=`<option value="">${muiT('mh.firstMember')}</option>${members.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')}`;
     if(members.includes(current))form.elements.defaultSelected.value=current;
   }
   function orderedMembers(form){
+    const priority=window.MUIBalancerServers?.getOrderedMembers?.();
+    if(priority!==null&&priority!==undefined)return priority;
     const selected=Array.from(form.elements.proxies.selectedOptions).map(option=>option.value);
     return [...(editingOriginal?.proxies||[]).filter(name=>selected.includes(name)),...selected.filter(name=>!(editingOriginal?.proxies||[]).includes(name))];
   }

@@ -6,7 +6,7 @@ test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 arch=${1:?}; distro=${2:?}; mode=${3:-candidate}
 [[ "$mode" == candidate || "$mode" == public ]]
-image=ghcr.io/xenofan-git/m-ui-fusion:v1.0.0
+image=ghcr.io/xenofan-git/m-ui-fusion:v1.0.1
 d="$RUNNER_TEMP/mui-docker-$arch-$distro"
 mkdir -p "$d"
 case "$arch" in
@@ -28,7 +28,7 @@ qemu-img create -f qcow2 -F qcow2 -b "$d/$disk" "$d/run.qcow2" 18G
 mkdir "$d/payload"
 printf '%s\n' "$mode" > "$d/payload/install-mode"
 if [[ "$mode" == public ]]; then
- base=https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.0
+ base=https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.1
  cfg=$(mktemp -d)
  trap 'rm -rf "$cfg"' EXIT
  docker --config "$cfg" pull --platform "linux/$arch" "$image"

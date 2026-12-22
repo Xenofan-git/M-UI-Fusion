@@ -1863,3 +1863,9 @@ html body #smart-health-root .smart-health-catalog > .smart-health-actions{
 html body #smart-health-root #smart-health-editor #smart-health-editor-protocol{
  appearance:auto!important;-webkit-appearance:menulist!important;cursor:pointer;
 }
+
+/* Explicit fallback priority is independent of sorted/status rows. */
+.fbs-priority-controls{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;vertical-align:middle}
+.fbs-priority-controls[hidden]{display:none!important}
+.fbs-priority-rank{min-width:1.5em;text-align:center;font-variant-numeric:tabular-nums;color:var(--text);font-weight:600}
+html body #mihomo-outbound-modal .fbs-editor .fbs-priority-button{min-width:28px;width:28px;height:28px;padding:0!important;line-height:1}

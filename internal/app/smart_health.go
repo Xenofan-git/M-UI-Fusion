@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -32,6 +33,7 @@ type SmartHealthSettings struct {
 	OfflineSeconds  int            `json:"offlineSeconds"`
 	Services        []string       `json:"services"`
 	Catalog         []smartService `json:"catalog,omitempty"`
+	Socks5Priority  *bool          `json:"socks5Priority"`
 }
 type smartService struct {
 	ID       string `json:"id"`
@@ -56,16 +58,24 @@ var smartServices = []smartService{
 }
 
 func defaultSmartHealth() SmartHealthSettings {
-	return SmartHealthSettings{Enabled: false, NormalSeconds: 180, DegradedSeconds: 60, OfflineSeconds: 10, Services: []string{"yandex-doh", "yandex-dot", "yandex", "vk", "mail", "ozon"}}
+	priority := true
+	return SmartHealthSettings{Socks5Priority: &priority, Enabled: false, NormalSeconds: 180, DegradedSeconds: 60, OfflineSeconds: 10, Services: []string{"yandex-doh", "yandex-dot", "yandex", "vk", "mail", "ozon"}}
 }
 func effectiveSmartHealth(s State) SmartHealthSettings {
 	if s.SmartHealth == nil {
 		return defaultSmartHealth()
 	}
 	result := *s.SmartHealth
+	priority := smartPriorityEnabled(result)
+	result.Socks5Priority = &priority
 	result.Services = slices.Clone(result.Services)
 	result.Catalog = slices.Clone(result.Catalog)
 	return result
+}
+
+// An absent value in older state files means enabled; explicit false is preserved.
+func smartPriorityEnabled(s SmartHealthSettings) bool {
+	return s.Socks5Priority == nil || *s.Socks5Priority
 }
 func (s SmartHealthSettings) catalog() []smartService {
 	if s.Catalog == nil {
@@ -164,7 +174,37 @@ type smartGroup struct {
 	Timeout   int
 	Members   map[string]bool
 }
-type smartPlan struct{ Groups []smartGroup }
+type smartPlan struct {
+	Groups []smartGroup
+	Socks5 []smartGroup
+}
+
+// Extract unique SOCKS5 members from monitored groups. Reuse the same URL
+// and timeout as their first group, without changing regular group checks.
+func smartSocksPlan(proxies []map[string]any, groups []smartGroup) []smartGroup {
+	socks := map[string]bool{}
+	for _, p := range proxies {
+		if name, ok := p["name"].(string); ok && name != "" && strings.EqualFold(fmt.Sprint(p["type"]), "socks5") {
+			socks[name] = true
+		}
+	}
+	var result []smartGroup
+	seen := map[string]bool{}
+	for _, g := range groups {
+		names := make([]string, 0, len(g.Members))
+		for name := range g.Members {
+			if socks[name] && !seen[name] {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		for _, name := range names {
+			result = append(result, smartGroup{name, g.URL, g.Timeout, map[string]bool{name: true}})
+			seen[name] = true
+		}
+	}
+	return result
+}
 
 func smartGroupMembers(g map[string]any) []string {
 	switch values := g["proxies"].(type) {
@@ -188,6 +228,15 @@ func smartGroupPlan(proxies, groups []map[string]any) ([]smartGroup, []int) {
 		kind, _ := p["type"].(string)
 		if name != "" && kind != "" && !slices.Contains([]string{"direct", "reject", "reject-drop", "pass", "dns", "compatible"}, strings.ToLower(kind)) {
 			actual[name] = true
+		}
+	}
+	// Nested members carry their own availability and may return delays
+	// under group names, not leaf names. Keep the native periodic check on
+	// mixed groups so adaptive leaf probing never suppresses failover.
+	groupNames := map[string]bool{}
+	for _, g := range groups {
+		if name, _ := g["name"].(string); name != "" {
+			groupNames[name] = true
 		}
 	}
 	plan := []smartGroup{}
@@ -215,7 +264,9 @@ func smartGroupPlan(proxies, groups []map[string]any) ([]smartGroup, []int) {
 		}
 		name, _ := g["name"].(string)
 		members := map[string]bool{}
+		hasNested := false
 		for _, n := range smartGroupMembers(g) {
+			hasNested = hasNested || groupNames[n]
 			if actual[n] {
 				members[n] = true
 			}
@@ -228,7 +279,9 @@ func smartGroupPlan(proxies, groups []map[string]any) ([]smartGroup, []int) {
 			timeout = v
 		}
 		plan = append(plan, smartGroup{name, valueOr(testURL, defaultMihomoTestURL), timeout, members})
-		indexes = append(indexes, i)
+		if !hasNested {
+			indexes = append(indexes, i)
+		}
 	}
 	return plan, indexes
 }
@@ -261,7 +314,7 @@ func smartPlanFromConfig(config []byte) *smartPlan {
 			return nil
 		}
 	}
-	return &smartPlan{Groups: groups}
+	return &smartPlan{Groups: groups, Socks5: smartSocksPlan(cfg.Proxies, groups)}
 }
 
 type smartServiceResult struct {
@@ -295,7 +348,7 @@ type smartRuntime struct {
 }
 
 func smartSettingsEqual(a, b SmartHealthSettings) bool {
-	return a.Enabled == b.Enabled && a.NormalSeconds == b.NormalSeconds && a.DegradedSeconds == b.DegradedSeconds && a.OfflineSeconds == b.OfflineSeconds && slices.Equal(a.Services, b.Services) && slices.Equal(a.catalog(), b.catalog())
+	return a.Enabled == b.Enabled && smartPriorityEnabled(a) == smartPriorityEnabled(b) && a.NormalSeconds == b.NormalSeconds && a.DegradedSeconds == b.DegradedSeconds && a.OfflineSeconds == b.OfflineSeconds && slices.Equal(a.Services, b.Services) && slices.Equal(a.catalog(), b.catalog())
 }
 func (m *CoreManager) smartModeLocked(mode string) {
 	s := &m.smartHealth.status
@@ -344,6 +397,9 @@ func (a *App) handleSmartHealth(w http.ResponseWriter, r *http.Request) {
 		if input.Catalog == nil {
 			input.Catalog = slices.Clone(effectiveSmartHealth(m.state).Catalog)
 		}
+		if input.Socks5Priority == nil {
+			input.Socks5Priority = effectiveSmartHealth(m.state).Socks5Priority
+		}
 		if err := validateSmartHealth(input); err != nil {
 			m.mu.Unlock()
 			writeJSON(w, 400, apiResponse{Message: err.Error()})
@@ -391,7 +447,7 @@ type smartScanResult struct {
 	Known   bool
 }
 
-func smartProbeGroup(ctx context.Context, address, secret string, g smartGroup) (map[string]bool, bool) {
+func smartProbeGroup(ctx context.Context, address, secret string, g smartGroup, singleProxy ...bool) (map[string]bool, bool) {
 	local, err := smartLocalController(address)
 	if err != nil {
 		return nil, false
@@ -399,7 +455,12 @@ func smartProbeGroup(ctx context.Context, address, secret string, g smartGroup) 
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(g.Timeout)*time.Millisecond+3*time.Second)
 	defer cancel()
 	params := url.Values{"url": {g.URL}, "timeout": {strconv.Itoa(g.Timeout)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+local+"/group/"+url.PathEscape(g.Name)+"/delay?"+params.Encode(), nil)
+	route := "/group/"
+	direct := len(singleProxy) > 0 && singleProxy[0]
+	if direct {
+		route = "/proxies/"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+local+route+url.PathEscape(g.Name)+"/delay?"+params.Encode(), nil)
 	if err != nil {
 		return nil, false
 	}
@@ -425,6 +486,12 @@ func smartProbeGroup(ctx context.Context, address, secret string, g smartGroup) 
 		return nil, false
 	}
 	result := map[string]bool{}
+	if direct {
+		if delays["delay"] > 0 {
+			result[g.Name] = true
+		}
+		return result, true
+	}
 	for n, d := range delays {
 		if d > 0 && g.Members[n] {
 			result[n] = true
@@ -432,14 +499,58 @@ func smartProbeGroup(ctx context.Context, address, secret string, g smartGroup) 
 	}
 	return result, true
 }
-func smartScanGroups(ctx context.Context, plan *smartPlan, address, secret string) smartScanResult {
+func smartScanGroups(ctx context.Context, plan *smartPlan, address, secret string, singleProxy ...bool) smartScanResult {
 	result := smartScanResult{Healthy: map[string]bool{}, Known: true}
-	if plan == nil || len(plan.Groups) == 0 {
+	if plan == nil {
+		result.Known = false
+		return result
+	}
+	groups := plan.Groups
+	direct := len(singleProxy) > 0 && singleProxy[0]
+	if direct {
+		groups = plan.Socks5
+		if len(groups) == 0 {
+			return result
+		}
+		jobs := make(chan smartGroup)
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for i := 0; i < min(10, len(groups)); i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for group := range jobs {
+					healthy, known := smartProbeGroup(ctx, address, secret, group, true)
+					mu.Lock()
+					for n := range healthy {
+						result.Healthy[n] = true
+					}
+					result.Known = result.Known && known
+					mu.Unlock()
+				}
+			}()
+		}
+	send:
+		for _, group := range groups {
+			select {
+			case jobs <- group:
+			case <-ctx.Done():
+				mu.Lock()
+				result.Known = false
+				mu.Unlock()
+				break send
+			}
+		}
+		close(jobs)
+		wg.Wait()
+		return result
+	}
+	if len(groups) == 0 {
 		result.Known = false
 		return result
 	}
 	// One group at a time avoids bursts across overlapping group membership.
-	for _, group := range plan.Groups {
+	for _, group := range groups {
 		if ctx.Err() != nil {
 			result.Known = false
 			break
@@ -578,6 +689,7 @@ func (m *CoreManager) smartHealthTick() {
 			return smartCheckControls(ctx, cfg.catalog(), ids, first)
 		},
 		func(ctx context.Context) bool { return watchdogProbe(ctx, address, secret) == "healthy" },
+		func(ctx context.Context) smartScanResult { return smartScanGroups(ctx, plan, address, secret, true) },
 	)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -627,12 +739,19 @@ func smartRunCycle(ctx context.Context, cfg SmartHealthSettings, mode string, ru
 	scan func(context.Context) smartScanResult,
 	controls func(context.Context, []string, bool) []smartServiceResult,
 	apiHealthy func(context.Context) bool,
+	priority ...func(context.Context) smartScanResult,
 ) smartCycleResult {
 	if !running {
 		return smartCycleResult{Mode: "core_unavailable", Controls: controls(ctx, cfg.Services, false)}
 	}
 	result := smartCycleResult{}
-	if mode == "offline" {
+	var first smartScanResult
+	if smartPriorityEnabled(cfg) && len(priority) > 0 && priority[0] != nil {
+		first = priority[0](ctx)
+	}
+	// A recovering priority SOCKS5 warrants a full scan even if direct controls
+	// are still unavailable; failing priority nodes do not suppress controls.
+	if mode == "offline" && len(first.Healthy) == 0 {
 		result.Controls = controls(ctx, cfg.Services, true)
 		if !smartAnyControl(result.Controls) {
 			result.Mode = "offline"
@@ -642,6 +761,12 @@ func smartRunCycle(ctx context.Context, cfg SmartHealthSettings, mode string, ru
 		// are cancelled and not falsely marked failed.
 	}
 	measured := scan(ctx)
+	if measured.Healthy == nil {
+		measured.Healthy = map[string]bool{}
+	}
+	for name := range first.Healthy {
+		measured.Healthy[name] = true
+	}
 	result.Healthy = len(measured.Healthy)
 	if result.Healthy > 0 {
 		result.Mode = "normal"

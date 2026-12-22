@@ -29,12 +29,12 @@ jobs:
             rm -rf "$log"
           }
           trap cleanup EXIT
-          sudo bash install.sh --version v1.0.0 --no-ssl >"$log/install" 2>&1
+          sudo bash install.sh --version v1.0.1 --no-ssl >"$log/install" 2>&1
           grep -Fq 'local login page verified' "$log/install"
           grep -Fq 'Assigned IPv4 login check: PASS' "$log/install"
           sudo systemctl is-active --quiet m-ui
           sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$log/before"
-          sudo bash install.sh --version v1.0.0 --update --no-ssl >"$log/update" 2>&1
+          sudo bash install.sh --version v1.0.1 --update --no-ssl >"$log/update" 2>&1
           grep -Fq 'local login page verified' "$log/update"
           sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$log/after"
           cmp "$log/before" "$log/after"

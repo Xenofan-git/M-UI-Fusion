@@ -76,6 +76,24 @@
      sourceId:outbound.sourceSubscriptionId||'',key:outbound.sourceNodeKey||'',member:(context.group.proxies||[]).includes(name),
      alive:null,delay:0,ping:0};
  }
+ // The membership set is insertion-ordered independently of table sorting.
+ // Only fallback groups use its order as priority; old groups keep their
+ // existing save semantics.
+ function manualPriorityEnabled(){
+   return !!context&&!context.subscribed&&(context.form.elements.type?.value||context.group.type)==='fallback';
+ }
+ function getOrderedMembers(){
+   return manualPriorityEnabled()?Array.from(selected):null;
+ }
+ function movePriority(name,delta){
+   if(!manualPriorityEnabled())return;
+   const order=Array.from(selected),i=order.indexOf(name),j=i+delta;
+   if(i<0||j<0||j>=order.length)return;
+   [order[i],order[j]]=[order[j],order[i]];
+   selected=new Set(order);
+   updateSelection();renderRows();
+   setStatus('Приоритет изменён. Нажмите «Применить к конфигурации», затем «Сохранить».');
+ }
  function renderManualPicker(){
    if(!panel||context?.subscribed)return;
    const results=q('.fbs-add-results',panel);
@@ -94,7 +112,7 @@
      button.type='button';
      const flag=elt('span','fbs-flag');addFlag(flag,basicNode(item));button.append(flag);
      button.append(elt('span','fbs-add-name',rowName(item)));
-     button.append(elt('small','fbs-protocol',item.type||item.kind||'proxy'));
+     button.append(elt('small','fbs-protocol',item.kind==='group'?'Группа · '+item.type:item.type||item.kind||'proxy'));
      button.title=item.name;
      button.onclick=()=>{
        if(!items.some(row=>row.name===item.name))items.push(basicNode(item));
@@ -159,6 +177,9 @@
      ?new Set(contextNodes().filter(n=>!selected.has(n.name)).map(n=>n.name))
      :new Set();
    context.updateDefaults?.();
+   // Programmatic option changes do not emit a DOM change event. Mark
+   // manual edits dirty, including priority changes before a YAML tab switch.
+   if(!context.subscribed)select.dispatchEvent(new Event('change',{bubbles:true}));
    renderStatusText();
    if(!context.subscribed)renderManualPicker();
  }
@@ -350,6 +371,17 @@
        const delay=elt('td','fbs-delay');delay.title='Проверка HTTP-задержки через Mihomo';tr.append(delay);
        if(!context.subscribed){
          const cell=elt('td','fbs-remove-cell');
+         const controls=elt('div','fbs-priority-controls');
+         const rank=elt('span','fbs-priority-rank');controls.append(rank);
+         for(const [delta,caption] of [[-1,'↑'],[1,'↓']]){
+           const button=elt('button','outline-btn fbs-priority-button',caption);
+           button.type='button';button.dataset.priorityDelta=String(delta);
+           button.title=delta<0?'Повысить приоритет':'Понизить приоритет';
+           button.setAttribute('aria-label',button.title+': '+item.name);
+           button.onclick=()=>movePriority(item.name,delta);
+           controls.append(button);
+         }
+         cell.append(controls);
          const remove=elt('button','fbs-remove-member','×');
          remove.type='button';
          remove.title='Удалить из балансировщика';
@@ -374,6 +406,14 @@
      check.title=filtered?'Исключён фильтром':
        (item.filtered||item.previewOnly?'Будет доступен после применения изменений':'Выбрать сервер');
      if(check.checked!==enabled)check.checked=enabled;
+     const controls=q('.fbs-priority-controls',tr);
+     if(controls){
+       const priority=Array.from(selected).indexOf(item.name);
+       controls.hidden=!manualPriorityEnabled()||priority<0;
+       q('.fbs-priority-rank',controls).textContent=String(priority+1);
+       q('[data-priority-delta="-1"]',controls).disabled=priority<=0;
+       q('[data-priority-delta="1"]',controls).disabled=priority<0||priority>=selected.size-1;
+     }
      const proto=q('.fbs-protocol',tr),protocol=item.protocol||'proxy';
      if(proto.textContent!==protocol)proto.textContent=protocol;
      const label=q('.fbs-node-name',tr),name=rowName(item);
@@ -1073,7 +1113,7 @@
      const selectedNames=Array.from(nativeSelect.selectedOptions,option=>option.value);
      const map=new Map(available.map(node=>[node.name,node]));
      items=selectedNames.map(name=>basicNode(map.get(name)||{name,kind:'builtin',type:'builtin'}));
-     selected=new Set(selectedNames);
+     selected=new Set([...(group.proxies||[]).filter(name=>selectedNames.includes(name)),...selectedNames]);
    }
    context.selectionInitialized=true;
    panel=renderMarkup();
@@ -1104,5 +1144,5 @@
    const excludedNodeKeys=blocked.map(n=>n.key);
    return {sourceId,filterKeep:q('.fbs-keep',panel).value,filterExclude:q('.fbs-drop',panel).value,excludedNodeKeys};
  }
- window.MUIBalancerServers={attach,teardown,getExcluded,active,hasUnsavedFilterEdits,saveSourceSettings,creationPayload};
+ window.MUIBalancerServers={attach,teardown,getExcluded,active,hasUnsavedFilterEdits,saveSourceSettings,creationPayload,getOrderedMembers,refreshPriority:()=>{if(panel)renderRows();}};
 })();
