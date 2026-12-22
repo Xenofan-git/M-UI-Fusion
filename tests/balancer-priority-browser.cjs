@@ -38,6 +38,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      for(let i=0;i<order.length;i++){
        const one=rows.nth(i);
        assert.equal(await one.locator('.fbs-priority-rank').textContent(),String(i+1));
+       assert.equal(await one.locator('.fbs-primary-badge').isVisible(),i===0,'primary badge tracks first priority');
        assert.equal(await one.locator('[data-priority-delta="-1"]').isVisible(),i>0);
        assert.equal(await one.locator('[data-priority-delta="1"]').isVisible(),i<order.length-1);
      }
@@ -79,6 +80,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await page.evaluate(()=>MUIBalancerServers.refreshPriority());
    assert.equal(await page.evaluate(()=>MUIBalancerServers.getOrderedMembers()),null,'group type '+width+'/'+theme+'/'+mode);
    assert(await page.locator('[data-sort="name"]').isEnabled());
+   assert.equal(await page.locator(".fbs-primary-badge:visible").count(),0);
    assert.equal(await page.locator('[data-sort="name"]').textContent(),'Имя ↕');
    assert(await page.locator('[data-sort="name"]').isVisible(),'visible sort '+width+'/'+theme+'/'+mode);
    await page.locator('[name="type"]').selectOption('fallback');

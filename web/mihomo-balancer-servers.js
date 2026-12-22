@@ -387,6 +387,12 @@
        };
        name.append(flag);
        const label=elt('span','fbs-node-name');label.title=item.name;name.append(label);
+       if(!context.subscribed){
+         const badge=elt('span','fbs-primary-badge','Основной');
+         badge.title='Первый приоритет fallback: используется при доступности';
+         badge.hidden=true;
+         name.append(badge);
+       }
        tr.append(name);
        const ping=elt('td','fbs-ping');ping.title='ICMP echo до хоста (не показатель исправности VPN)';tr.append(ping);
        const delay=elt('td','fbs-delay');delay.title='Проверка HTTP-задержки через Mihomo';tr.append(delay);
@@ -438,6 +444,8 @@
      }
      const proto=q('.fbs-protocol',tr),protocol=item.protocol||'proxy';
      if(proto.textContent!==protocol)proto.textContent=protocol;
+     const primaryBadge=q('.fbs-primary-badge',tr);
+     if(primaryBadge)primaryBadge.hidden=!priorityMode||priorityOrder.get(item.name)!==0;
      const label=q('.fbs-node-name',tr),name=rowName(item);
      if(label.textContent!==name)label.textContent=name;
      label.classList.toggle('fbs-active-candidate',item.name===liveCandidate);
