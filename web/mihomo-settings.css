@@ -2034,6 +2034,46 @@ html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:
 html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:focus-visible+span{
  outline:2px solid var(--sh-purple,#7522b7)!important;outline-offset:3px;
 }
-html body #smart-health-root .smart-health-socks5-interval-row input:disabled{
- opacity:.65!important;cursor:not-allowed;
+
+
+/* Collapsible SOCKS5-specific schedule, matching the other monitor sections. */
+#smart-health-root .smart-health-socks5-overrides{display:flex;flex-direction:column;gap:8px;padding:8px 0;min-width:0;}
+#smart-health-root .smart-health-socks5-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+#smart-health-root #smart-health-socks5-overrides{display:grid;gap:8px;min-width:0;}
+#smart-health-root .smart-health-socks5-override{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,120px) 34px;
+ gap:6px;align-items:center;border:1px solid var(--sh-line);border-radius:8px;padding:8px;min-width:0;
+}
+#smart-health-root .smart-health-socks5-override select,
+#smart-health-root .smart-health-socks5-override input{
+ width:100%;min-width:0;max-width:100%;box-sizing:border-box;height:36px;
+ padding:0 8px;border:1px solid var(--sh-line);border-radius:7px;
+ background:var(--sh-card);color:var(--text-strong);font-size:13px;
+}
+#smart-health-root .smart-health-socks5-node-status{grid-column:1/-1;overflow-wrap:anywhere;}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save{
+ --lb-text:#fff!important;--lb-fill:#08745a!important;
+ background:#08745a!important;background-image:none!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+ border:1px solid #075a46!important;opacity:1!important;filter:none!important;box-shadow:none!important;transition:none!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:hover:not(:disabled),
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:hover:not(:disabled){
+ background:#07634d!important;--lb-fill:#07634d!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:disabled,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:disabled{
+ background:#526b64!important;border-color:#41564f!important;color:#fff!important;-webkit-text-fill-color:#fff!important;cursor:not-allowed!important;
+}
+html body #smart-health-root .smart-health-socks5-remove{
+ display:inline-flex;align-items:center;justify-content:center;
+ width:32px;height:32px;min-width:32px;padding:0!important;border:1px solid #a33636!important;border-radius:7px;
+ background:#fff0ee!important;color:#a33636!important;-webkit-text-fill-color:#a33636!important;
+ font-size:22px;font-weight:500;line-height:1;opacity:1!important;filter:none!important;box-shadow:none!important;transition:none!important;
+}
+html body #smart-health-root .smart-health-socks5-remove:hover:not(:disabled){background:#f9dcd7!important;color:#8f2929!important;-webkit-text-fill-color:#8f2929!important}
+html body #smart-health-root .smart-health-socks5-remove:disabled{opacity:.6!important;cursor:not-allowed;}
+html body.dark #smart-health-root .smart-health-socks5-remove{background:#442b2b!important;color:#ffb8b3!important;-webkit-text-fill-color:#ffb8b3!important;}
+@media(max-width:450px){
+ #smart-health-root .smart-health-socks5-override{grid-template-columns:minmax(0,1fr) 78px 30px;gap:4px;padding:6px;}
 }

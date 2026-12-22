@@ -6,29 +6,85 @@
   const en={disabled:'Disabled',pending:'Mihomo restart required',starting:'Initializing monitor',normal:'Normal',degraded:'Degraded',offline:'Emergency — control services unreachable',unknown:'Check result unknown',core_unavailable:'Mihomo unavailable'};
   const ru=()=>window.muiGetLang?.()==='ru'||!window.muiGetLang;
   const mode=s=>(ru()?modes:en)[s]||s||'—';
-  // Keep the interval immediately below the priority switch, without requiring
-  // users to expand the global interval section.
+  // Only explicit rows opt into priority checks. All other nodes follow the
+  // normal Smart Health schedule.
   const priorityRow=el('socks5-priority').closest('.basics-row');
-  const intervalRow=document.createElement('div');
-  intervalRow.className='basics-row smart-health-socks5-interval-row';
-  intervalRow.innerHTML='<div><label for="smart-health-socks5-interval" id="smart-health-socks5-interval-label"></label><p id="smart-health-socks5-interval-help"></p><p id="smart-health-socks5-status" role="status"></p></div><div class="basics-control"><input id="smart-health-socks5-interval" type="number" min="5" max="3600" step="1" value="15" aria-describedby="smart-health-socks5-interval-help"></div>';
-  priorityRow.after(intervalRow);
+  const generalSection=priorityRow.closest('details');
+  const socksSection=document.createElement('details');
+  socksSection.className='basics-section smart-health-socks5-section';
+  socksSection.innerHTML='<summary id="smart-health-socks5-section-title">Приоритет проверки SOCKS5</summary><div class="basics-section-body"></div>';
+  generalSection.after(socksSection);
+  const socksBody=socksSection.querySelector('.basics-section-body');
+  socksBody.append(priorityRow);
+  const overridesPanel=document.createElement('div');
+  overridesPanel.className='smart-health-socks5-overrides';
+  overridesPanel.innerHTML='<div class="smart-health-socks5-toolbar"><button type="button" class="smart-health-action" id="smart-health-socks5-add" disabled>Добавить SOCKS5</button><span class="mihomo-muted" id="smart-health-socks5-overrides-caption"></span></div><div id="smart-health-socks5-overrides"></div><p id="smart-health-socks5-status" class="mihomo-muted" role="status"></p>';
+  priorityRow.after(overridesPanel);
+  const socksSaveRow=document.createElement('div');
+  socksSaveRow.className='mihomo-toolbar smart-health-actions';
+  socksSaveRow.innerHTML='<button type="button" class="smart-health-action" id="smart-health-socks5-save" disabled>Сохранить настройки монитора</button><span id="smart-health-socks5-message" class="mihomo-muted" role="status"></span>';
+  socksBody.append(socksSaveRow);
   function socksLabels(){
     const label=priorityRow.querySelector('label[for="smart-health-socks5-priority"]'),help=priorityRow.querySelector('p');
-    label.textContent=ru()?'Приоритет проверки SOCKS5':'Priority SOCKS5 checks';
-    help.textContent=ru()?'Проверять SOCKS5 отдельно и в первую очередь, в том числе при аварийном режиме.':'Check SOCKS5 first and on a separate schedule, including emergency mode.';
-    el('socks5-interval-label').textContent=ru()?'Интервал SOCKS5, сек.':'SOCKS5 interval, sec.';
-    el('socks5-interval-help').textContent=ru()?'Проверяет SOCKS5 контролируемых групп. Интервалы подписок и других исходящих не меняются.':'Checks SOCKS5 in monitored groups. Other outbound intervals are unchanged.';
+    el('socks5-section-title').textContent=ru()?'Приоритет проверки SOCKS5':'Priority SOCKS5 checks';
+    label.textContent=ru()?'Включить приоритетную проверку SOCKS5':'Enable priority SOCKS5 checks';
+    el('socks5-save').textContent=ru()?'Сохранить настройки монитора':'Save monitor settings';
+    help.textContent=ru()?'Отдельно опрашиваются только добавленные ниже SOCKS5. Остальные следуют общему расписанию.':'Only the SOCKS5 outbounds added below are checked separately. All others follow the general schedule.';
+    el('socks5-add').textContent=ru()?'Добавить SOCKS5':'Add SOCKS5';
+    el('socks5-overrides-caption').textContent=ru()?'Индивидуальные интервалы исходящих':'Individual outbound intervals';
   }
   socksLabels();
   function syncSocksInterval(){
-    el('socks5-interval').disabled=busy||!el('socks5-priority').checked;
+    const disabled=busy||!loaded||!el('socks5-priority').checked;
+    overridesPanel.querySelectorAll('select,input,button').forEach(control=>control.disabled=disabled);
+    const names=new Set(overrideRows.map(row=>row.name));
+    el('socks5-add').disabled=disabled||names.has('')||!socksOutbounds.some(item=>!names.has(item.name));
   }
   const format=t=>t&&new Date(t).getFullYear()>1970?new Date(t).toLocaleString():'—';
   let dirty=false,busy=false,polling=false,revision=0,loaded=false,lastSettings="",catalog=[],selected=new Set(),editingID=null;
+  let socksOutbounds=[],overrideRows=[];
   const editor=el('editor');
   const count=()=>{el('count').textContent=(ru()?'Выбрано: ':'Selected: ')+selected.size+' / '+catalog.length;};
-  function markDirty(){revision++;dirty=true;el('save').disabled=busy||!loaded;count();}
+  function syncSaveButtons(){
+    el('save').disabled=busy||!dirty||!loaded;
+    el('socks5-save').disabled=el('save').disabled;
+  }
+  function markDirty(){revision++;dirty=true;syncSaveButtons();count();}
+  function renderOverrides(){
+    const list=el('socks5-overrides');
+    list.replaceChildren();
+    const selectedNames=new Set(overrideRows.map(row=>row.name));
+    for(const row of overrideRows){
+      const wrapper=document.createElement('div');wrapper.className='smart-health-socks5-override';wrapper.dataset.socks5Name=row.name;
+      const select=document.createElement('select');select.dataset.noSwiftPicker='';select.setAttribute('aria-label',ru()?'Исходящий SOCKS5':'SOCKS5 outbound');
+      select.append(new Option(ru()?'Выбрать SOCKS5':'Select SOCKS5',''));
+      for(const item of socksOutbounds){
+        const option=new Option(item.name,item.name);
+        option.disabled=item.name!==row.name&&selectedNames.has(item.name);
+        select.append(option);
+      }
+      if(row.name&&!socksOutbounds.some(item=>item.name===row.name))select.append(new Option(row.name+(ru()?' (недоступен)':' (unavailable)'),row.name));
+      select.value=row.name;
+      select.onchange=()=>{row.name=select.value;markDirty();renderOverrides();};
+      const input=document.createElement('input');input.type='number';input.min='5';input.max='3600';input.step='1';
+      input.setAttribute('aria-label',ru()?'Индивидуальный интервал, сек.':'Individual interval, sec.');
+      input.value=String(row.interval);
+      input.oninput=()=>{row.interval=input.value;markDirty();};
+      const remove=document.createElement('button');remove.type='button';remove.className='smart-health-socks5-remove';remove.textContent='×';
+      remove.title=ru()?'Удалить индивидуальный интервал':'Remove individual interval';remove.setAttribute('aria-label',remove.title);
+      remove.onclick=()=>{overrideRows=overrideRows.filter(item=>item!==row);markDirty();renderOverrides();};
+      const status=document.createElement('small');status.className='mihomo-muted smart-health-socks5-node-status';
+      wrapper.append(select,input,remove,status);list.append(wrapper);
+    }
+    syncSocksInterval();
+  }
+  el('socks5-add').onclick=()=>{
+    if(el('socks5-add').disabled)return;
+    overrideRows.push({name:'',interval:'15'});
+    markDirty();renderOverrides();
+    const list=el('socks5-overrides');
+    list.lastElementChild?.querySelector('select')?.focus();
+  };
   const isIPv4=host=>/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&host.split('.').every(x=>String(Number(x))===x&&Number(x)<=255);
   const isDomain=host=>host.includes('.')&&host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))&&/[a-z]/.test(host.split('.').slice(-1)[0]);
   function updateEditorHint(){
@@ -92,6 +148,13 @@
   };
   function renderStatus(status){
     const socks=status.socks5||{};
+    const perNode=new Map((socks.nodes||[]).map(node=>[node.name,node]));
+    el('socks5-overrides').querySelectorAll('.smart-health-socks5-override').forEach(row=>{
+      const info=row.querySelector('.smart-health-socks5-node-status'),node=perNode.get(row.dataset.socks5Name);
+      info.textContent=!row.dataset.socks5Name?'':!node?(ru()?'Не опрашивается отдельно':'Not checked separately'):
+        node.running?(ru()?'Опрос…':'Checking…'):
+        (node.known?(node.healthy?(ru()?'Доступен':'Healthy'):(ru()?'Недоступен':'Unavailable')):(ru()?'Ожидает проверки':'Awaiting check'))+' · '+(ru()?'следующая: ':'next: ')+format(node.next);
+    });
     el('socks5-status').textContent=socks.active?
       (ru()?'SOCKS5 доступно: ':'Healthy SOCKS5: ')+(socks.known?(socks.healthy??0):'—')+' / '+(socks.total??0)+' · '+(socks.running?(ru()?'опрос…':'checking…'):(ru()?'следующая: ':'next: ')+format(socks.next)):
       (ru()?'Отдельный опрос неактивен.':'Separate checking is inactive.');
@@ -117,15 +180,18 @@
     list.replaceChildren(...nodes);
   }
   function fill(data){
-    const signature=JSON.stringify([data.settings,data.catalog]);
+    const signature=JSON.stringify([data.settings,data.catalog,data.socks5Outbounds]);
     if(!loaded||(!dirty&&signature!==lastSettings)){
       const s=data.settings;lastSettings=signature;
-      el('enabled').checked=!!s.enabled;el('socks5-priority').checked=s.socks5Priority!==false;el('socks5-interval').value=s.socks5IntervalSeconds??15;syncSocksInterval();el('normal').value=s.normalSeconds;el('degraded').value=s.degradedSeconds;el('offline').value=s.offlineSeconds;
+      el('enabled').checked=!!s.enabled;el('socks5-priority').checked=s.socks5Priority!==false;el('normal').value=s.normalSeconds;el('degraded').value=s.degradedSeconds;el('offline').value=s.offlineSeconds;
       catalog=(data.catalog||[]).map(x=>({...x}));
       selected=new Set(s.services);
       renderCatalog();
       el('add').disabled=false;
       loaded=true;
+      socksOutbounds=Array.isArray(data.socks5Outbounds)?data.socks5Outbounds:[];
+      overrideRows=Object.entries(s.socks5Intervals||{}).map(([name,interval])=>({name,interval:String(interval)}));
+      renderOverrides();
     }
     renderStatus(data.status);
   }
@@ -135,7 +201,7 @@
     const requested=revision;
     try{
       const data=await api('/api/mihomo/smart-health');
-      if(!busy&&!editor.open&&requested===revision){fill(data);el('save').disabled=!dirty||!loaded;}
+      if(!busy&&!editor.open&&requested===revision){fill(data);syncSaveButtons();}
     }catch(error){if(!busy&&requested===revision)el('message').textContent=error.message}
     finally{polling=false;}
   }
@@ -143,15 +209,21 @@
     if(event.target===el('socks5-priority'))syncSocksInterval();
     if(event.target.matches('input')&&!editor.contains(event.target)&&!event.target.matches('[data-smart-service]'))markDirty();
   });
+  el('socks5-save').onclick=()=>el('save').click();
+  const messageObserver=new MutationObserver(()=>{el('socks5-message').textContent=el('message').textContent;});
+  messageObserver.observe(el('message'),{childList:true,characterData:true,subtree:true});
   el('save').onclick=async()=>{
     if(busy||!loaded||editor.open)return;
     if(!selected.size){el('message').textContent='Выберите хотя бы один контрольный сервис.';return;}
-    const interval=Number(el('socks5-interval').value);
-    if(!Number.isInteger(interval)||interval<5||interval>3600){el('message').textContent=ru()?'Интервал SOCKS5: от 5 до 3600 секунд.':'SOCKS5 interval must be 5–3600 seconds.';return;}
-    revision++;busy=true;el('save').disabled=true;
-    const inputs=[...root.querySelectorAll('input,button')].filter(x=>x!==el('save')&&!editor.contains(x));inputs.forEach(x=>x.disabled=true);
+    const custom=overrideRows.map(row=>[row.name,Number(row.interval)]);
+    if(custom.some(([name,value])=>!name||!Number.isInteger(value)||value<5||value>3600)||new Set(custom.map(row=>row[0])).size!==custom.length){
+      el('message').textContent=ru()?'Выберите уникальный SOCKS5 в каждой строке и задайте 5–3600 секунд.':'Select a unique SOCKS5 in each row and enter 5–3600 seconds.';
+      return;
+    }
+    revision++;busy=true;syncSaveButtons();
+    const inputs=[...root.querySelectorAll('input,button,select')].filter(x=>x!==el('save')&&x!==el('socks5-save')&&!editor.contains(x));inputs.forEach(x=>x.disabled=true);
     try{
-      const body={enabled:el('enabled').checked,socks5Priority:el('socks5-priority').checked,socks5IntervalSeconds:interval,normalSeconds:Number(el('normal').value),degradedSeconds:Number(el('degraded').value),offlineSeconds:Number(el('offline').value),services:catalog.filter(x=>selected.has(x.id)).map(x=>x.id),catalog:catalog.map(x=>({...x}))};
+      const body={enabled:el('enabled').checked,socks5Priority:el('socks5-priority').checked,socks5Intervals:Object.fromEntries(custom),normalSeconds:Number(el('normal').value),degradedSeconds:Number(el('degraded').value),offlineSeconds:Number(el('offline').value),services:catalog.filter(x=>selected.has(x.id)).map(x=>x.id),catalog:catalog.map(x=>({...x}))};
       const data=await api('/api/mihomo/smart-health',{method:'PUT',body:JSON.stringify(body)});
       dirty=false;lastSettings='';fill(data);el('message').textContent=ru()?'Настройки сохранены':'Settings saved';
       if(data.status.pending){
@@ -169,7 +241,7 @@
       }
 
     }catch(error){el('message').textContent=error.message}
-    finally{inputs.forEach(x=>x.disabled=false);busy=false;syncSocksInterval();el('save').disabled=!dirty||!loaded}
+    finally{inputs.forEach(x=>x.disabled=false);busy=false;syncSocksInterval();syncSaveButtons()}
   };
   const pane=root.closest('.mihomo-pane'),view=root.closest('.view');
   const isVisible=()=>!!(pane?.classList.contains('active')&&view?.classList.contains('active'));
@@ -177,7 +249,7 @@
   function onVisibility(){
     const visible=isVisible();
     if(visible&&!wasVisible){
-      root.querySelectorAll('details.smart-health-intervals,details.smart-health-controls-section').forEach(section=>section.open=false);
+      root.querySelectorAll('details.smart-health-socks5-section,details.smart-health-intervals,details.smart-health-controls-section').forEach(section=>section.open=false);
       load();
     }
     wasVisible=visible;

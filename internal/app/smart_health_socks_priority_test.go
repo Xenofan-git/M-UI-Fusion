@@ -110,88 +110,87 @@ func TestSmartSocksPriorityDelayEndpoint(t *testing.T) {
 
 func TestSmartSocksIndependentIntervalAndToggle(t *testing.T) {
 	cfg := defaultSmartHealth()
-	if smartSocksIntervalSeconds(SmartHealthSettings{}) != 15 || smartSocksIntervalSeconds(cfg) != 15 {
-		t.Fatal("legacy and new schedules must default to 15 seconds")
-	}
+	cfg.Enabled = true
 	for _, invalid := range []int{0, 4, 3601} {
 		bad := cfg
-		bad.Socks5IntervalSeconds = &invalid
+		bad.Socks5Intervals = map[string]int{"LaLune":invalid}
 		if validateSmartHealth(bad) == nil {
 			t.Fatalf("accepted invalid interval %d", invalid)
 		}
 	}
-	seconds := 12
-	cfg.Socks5IntervalSeconds = &seconds
-	cfg.Enabled = true
-	blob, err := json.Marshal(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var round SmartHealthSettings
-	if err = json.Unmarshal(blob, &round); err != nil || smartSocksIntervalSeconds(round) != 12 {
-		t.Fatalf("interval did not persist: %v %+v", err, round)
-	}
-	var direct, groups atomic.Int32
+	var primary, secondary, unconfigured, groups atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/proxies/LaLune/delay" {
-			direct.Add(1)
-			w.Write([]byte(`{"delay":42}`))
-		} else {
-			groups.Add(1)
-			w.Write([]byte(`{"Other":33}`))
+		switch r.URL.Path {
+		case "/proxies/LaLune/delay": primary.Add(1)
+		case "/proxies/Second/delay": secondary.Add(1)
+		case "/proxies/Unconfigured/delay": unconfigured.Add(1)
+		default: groups.Add(1)
 		}
+		w.Write([]byte(`{"delay":42}`))
 	}))
 	defer srv.Close()
+	member := func(n string)smartGroup{return smartGroup{n,"https://example.invalid",1000,map[string]bool{n:true}}}
 	plan := &smartPlan{
-		Groups: []smartGroup{{"G", "https://example.invalid", 1000, map[string]bool{"LaLune":true,"Other":true}}},
-		Socks5: []smartGroup{{"LaLune", "https://example.invalid", 1000, map[string]bool{"LaLune":true}}},
+		Groups: []smartGroup{{"G","https://example.invalid",1000,map[string]bool{"LaLune":true,"Second":true,"Unconfigured":true}}},
+		Socks5: []smartGroup{member("LaLune"),member("Second"),member("Unconfigured")},
 	}
 	normalNext := time.Now().Add(3*time.Minute)
 	m := &CoreManager{state:State{SmartHealth:&cfg},cmd:&exec.Cmd{},started:time.Now(),smartHealth:smartRuntime{applied:plan,status:smartStatus{Mode:"normal",Next:normalNext}}}
 	m.watchdog.controller = srv.Listener.Addr().String()
+	ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
+	defer cancel()
 	m.smartSocksTick()
+	m.smartSocksScan(ctx,plan,srv.Listener.Addr().String(),"")
+	if primary.Load()+secondary.Load()+unconfigured.Load()+groups.Load()!=0 {
+		t.Fatal("Unconfigured SOCKS5 must keep the ordinary schedule")
+	}
+	cfg.Socks5Intervals=map[string]int{"LaLune":12,"Second":45}
 	m.smartSocksTick()
-	if direct.Load()!=1 || groups.Load()!=0 {
-		t.Fatalf("separate timer must only hit SOCKS5 and cache result: direct=%d groups=%d",direct.Load(),groups.Load())
+	result:=m.smartSocksScan(ctx,plan,srv.Listener.Addr().String(),"")
+	if primary.Load()!=1 || secondary.Load()!=1 || unconfigured.Load()!=0 || groups.Load()!=0 || len(result.Healthy)!=2 {
+		t.Fatalf("Wrong probes: primary=%d secondary=%d unconfigured=%d groups=%d",primary.Load(),secondary.Load(),unconfigured.Load(),groups.Load())
 	}
-	status := m.smartSocksStatusLocked(cfg)
-	if !status.Active || !status.Known || status.Healthy!=1 || status.Total!=1 || status.Next.Sub(status.Last) < 11*time.Second || status.Next.Sub(status.Last) > 12*time.Second {
-		t.Fatalf("status/schedule: %+v",status)
+	status:=m.smartSocksStatusLocked(cfg)
+	if !status.Active || status.Total!=2 || len(status.Nodes)!=2 || status.Nodes[0].Interval!=12 || status.Nodes[1].Interval!=45 {
+		t.Fatalf("Wrong individual schedule: %+v",status)
 	}
-	// A regular cycle can reuse the fresh direct result without an extra request.
-	if !m.smartSocksScan(context.Background(),plan,srv.Listener.Addr().String(),"").Healthy["LaLune"] || direct.Load()!=1 {
-		t.Fatal("general scan did not reuse the cached result")
-	}
-	m.smartHealth.socks.next = time.Now().Add(-time.Second)
+	m.smartHealth.socks.entries["LaLune"].next=time.Now().Add(-time.Second)
 	m.smartSocksTick()
-	if direct.Load()!=2 || groups.Load()!=0 || !m.smartHealth.status.Next.Equal(normalNext) {
-		t.Fatal("separate cycle changed the ordinary schedule")
+	m.smartSocksScan(ctx,plan,srv.Listener.Addr().String(),"")
+	if primary.Load()!=2 || secondary.Load()!=1 || unconfigured.Load()!=0 || groups.Load()!=0 || !m.smartHealth.status.Next.Equal(normalNext) {
+		t.Fatal("Individual timer changed another node or full-group schedule")
 	}
-	// Setting a new interval is detected immediately; disabling stops probes.
-	nextSeconds:=20
-	cfg.Socks5IntervalSeconds=&nextSeconds
+	cfg.Socks5Intervals["LaLune"]=20
 	m.smartSocksTick()
-	if direct.Load()!=3 || m.smartHealth.socks.seconds!=20 {
-		t.Fatal("interval change not applied")
+	if m.smartHealth.socks.entries["LaLune"].seconds!=20 || m.smartHealth.socks.entries["Second"].seconds!=45 {
+		t.Fatal("Individual interval change was not isolated")
+	}
+	delete(cfg.Socks5Intervals,"LaLune")
+	m.smartSocksTick()
+	if m.smartHealth.socks.entries["LaLune"]!=nil {
+		t.Fatal("Removing override did not restore ordinary scheduling")
 	}
 	disabled:=false
 	cfg.Socks5Priority=&disabled
 	m.smartSocksTick()
-	if direct.Load()!=3 || m.smartSocksStatusLocked(cfg).Active {
-		t.Fatal("priority toggle failed to stop separate probing")
-	}
-	cfg.Socks5Priority=nil
-	cfg.Enabled=false
-	m.smartSocksTick()
-	if direct.Load()!=3 {
-		t.Fatal("disabled master monitor started a separate probe")
+	if m.smartSocksStatusLocked(cfg).Active || len(m.smartHealth.socks.entries)!=0 {
+		t.Fatal("Priority toggle did not stop separate probing")
 	}
 }
 
+func TestSmartSocksExplicitStandaloneSelection(t *testing.T) {
+	cfg:=defaultSmartHealth()
+	plan:=&smartPlan{AvailableSocks5:[]smartGroup{{"Standalone","https://example.invalid",1000,map[string]bool{"Standalone":true}}}}
+	if len(smartPriorityTargets(cfg,plan))!=0 { t.Fatal("Unselected standalone probed") }
+	cfg.Socks5Intervals=map[string]int{"Standalone":15,"Foreign nonexistent":9}
+	targets:=smartPriorityTargets(cfg,plan)
+	if len(targets)!=1||targets[0].Name!="Standalone" { t.Fatalf("Invalid standalone targets: %+v",targets) }
+}
 
 func TestSmartSocksConcurrentCyclesShareProbe(t *testing.T) {
 	cfg := defaultSmartHealth()
 	cfg.Enabled = true
+	cfg.Socks5Intervals = map[string]int{"LaLune":15}
 	var hits atomic.Int32
 	entered, release := make(chan struct{}), make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -226,4 +225,30 @@ func TestSmartSocksConcurrentCyclesShareProbe(t *testing.T) {
 		}
 	}
 	if hits.Load()!=1{t.Fatalf("concurrent probes duplicated: %d",hits.Load())}
+}
+
+
+func TestSmartSocksSlowNodeDoesNotBlockAnotherTimer(t *testing.T) {
+	cfg:=defaultSmartHealth()
+	cfg.Enabled=true
+	cfg.Socks5Intervals=map[string]int{"Slow":5,"Fast":15}
+	slow,fast,release:=make(chan struct{}),make(chan struct{}),make(chan struct{})
+	srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/proxies/Slow/delay" { close(slow); <-release } else { close(fast) }
+		w.Write([]byte(`{"delay":12}`))
+	}))
+	defer srv.Close()
+	member:=func(n string)smartGroup{return smartGroup{n,"https://example.invalid",1000,map[string]bool{n:true}}}
+	plan:=&smartPlan{Socks5:[]smartGroup{member("Slow"),member("Fast")}}
+	m:=&CoreManager{state:State{SmartHealth:&cfg},cmd:&exec.Cmd{},started:time.Now(),smartHealth:smartRuntime{applied:plan}}
+	m.watchdog.controller=srv.Listener.Addr().String()
+	m.smartSocksTick()
+	select { case <-slow: case <-time.After(2*time.Second): close(release);t.Fatal("Slow check not started") }
+	select { case <-fast: case <-time.After(2*time.Second): close(release);t.Fatal("Fast check blocked by slow member") }
+	close(release)
+	ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second)
+	defer cancel()
+	if r:=m.smartSocksScan(ctx,plan,srv.Listener.Addr().String(),"");len(r.Healthy)!=2 {
+		t.Fatalf("Missing independent results: %+v",r)
+	}
 }
