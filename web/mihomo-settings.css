@@ -1974,3 +1974,33 @@ html body #mihomo-outbound-modal .fbs-editor .fbs-table td:nth-child(4){
     display:block!important;
   }
 }
+
+/* Narrow card rows: allow long column captions/addresses to wrap and reserve
+   enough space for the rank, two arrows and remove action at 320px. */
+@media(max-width:700px){
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table-wrap,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table thead,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table tbody{
+    box-sizing:border-box;min-width:0!important;max-width:100%!important;
+  }
+  .fbs-manual-table thead tr{grid-template-columns:repeat(4,minmax(0,1fr));max-width:100%;}
+  html body #mihomo-outbound-modal .fbs-manual-table thead th,
+  html body #mihomo-outbound-modal .fbs-manual-table thead th button,
+  html body #mihomo-outbound-modal .fbs-manual-table thead th label{
+    min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important;
+  }
+  .fbs-manual-table thead th label{display:flex;align-items:center;flex-wrap:wrap;gap:2px;}
+  .fbs-manual-table tbody tr[data-node]{grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) minmax(98px,1.25fr);max-width:100%;}
+  html body #mihomo-outbound-modal .fbs-manual-table tbody tr[data-node] td.fbs-remove-cell{
+    display:flex!important;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:2px;
+  }
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-controls{gap:2px;}
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-remove-member{
+    width:24px!important;min-width:24px!important;max-width:24px!important;
+    height:28px!important;margin:0!important;padding:0!important;box-sizing:border-box;
+  }
+  .fbs-manual-table .fbs-priority-rank{min-width:13px;}
+  .fbs-manual-table .fbs-node-name,.fbs-manual-table .fbs-flag{max-width:100%;}
+}

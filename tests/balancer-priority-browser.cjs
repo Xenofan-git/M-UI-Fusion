@@ -58,7 +58,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    const geom=await page.locator('.fbs-table-wrap').evaluate(w=>{
      const box=w.getBoundingClientRect();
      const buttons=Array.from(w.querySelectorAll('button.fbs-priority-button:not([hidden]),button.fbs-remove-member'));
-     return {scroll:w.scrollWidth,client:w.clientWidth,inside:buttons.every(b=>{const r=b.getBoundingClientRect();return r.left>=box.left-1&&r.right<=box.right+1;})};
+     const overflowing=[...w.querySelectorAll('th,td,button,span')].filter(e=>e.getBoundingClientRect().right>box.right+1).map(e=>e.tagName+':'+e.className).slice(0,12);
+     return {scroll:w.scrollWidth,client:w.clientWidth,overflowing,inside:buttons.every(b=>{const r=b.getBoundingClientRect();return r.left>=box.left-1&&r.right<=box.right+1;})};
    });
    assert(geom.scroll<=geom.client+2&&geom.inside,JSON.stringify({width,theme,mode,geom}));
    await rows.nth(0).locator('[data-priority-delta="1"]').click();
