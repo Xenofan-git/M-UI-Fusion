@@ -449,7 +449,7 @@
      const label=q('.fbs-node-name',tr),name=rowName(item);
      if(label.textContent!==name)label.textContent=name;
      label.classList.toggle('fbs-active-candidate',item.name===liveCandidate);
-     label.title=item.name===liveCandidate?'Текущий кандидат: '+item.name:item.name;
+     label.title=item.name===liveCandidate?'Текущий исходящий: '+item.name:item.name;
      const ping=q('.fbs-ping',tr);
      const measured=item.pingStatus==='ok'&&Number.isFinite(item.ping);
      const pingText=measured?item.ping.toLocaleString('ru-RU',{maximumFractionDigits:3})+' мс':item.pingStatus==='no-reply'?'Нет ответа':'—';
@@ -646,7 +646,7 @@
    const wrapper=elt('div','fbs-editor');
    wrapper.innerHTML=
    '<div class="fbs-heading"><div><strong>'+(context.subscribed?'Серверы подписки':'Серверы балансировщика')+'</strong><p class="fbs-count"></p></div></div>'+
-   '<div class="fbs-candidate-line">Кандидат балансировщика: <strong class="fbs-candidate">Определяется…</strong></div>'+
+   '<div class="fbs-candidate-line">Текущий исходящий: <strong class="fbs-candidate">Определяется…</strong></div>'+
    '<div class="fbs-toolbar"><input type="search" class="fbs-search" placeholder="⌕ Поиск серверов, стран и флагов…"><button type="button" class="outline-btn fbs-probe">↻ Опросить серверы</button><button type="button" class="outline-btn fbs-stop" hidden>Остановить</button></div>'+
    '<div class="fbs-table-wrap"><table class="fbs-table"><thead><tr><th><label><input type="checkbox" class="fbs-toggle-all"> Все</label></th><th>Протокол</th><th><button type="button" data-sort="name">Имя ↕</button></th><th><button type="button" data-sort="ping">Пинг ↕</button></th><th><button type="button" data-sort="latency">Задержка ↕</button></th></tr></thead><tbody class="fbs-table-body"></tbody></table></div>'+
    '<div class="fbs-toolbar fbs-table-actions"><button type="button" class="outline-btn fbs-exclude-offline">Исключить недоступные</button><button type="button" class="outline-btn fbs-select-all">Выбрать все</button><button type="button" class="outline-btn fbs-select-none">Снять все</button><select class="fbs-filter-status" aria-label="Фильтр состояния"><option value="all">Все серверы</option><option value="online">Только online</option><option value="offline">Только offline</option></select><span class="fbs-show-count"></span></div>'+
