@@ -1,0 +1,88 @@
+name: v1.0.2 public installation acceptance
+on:
+  push:
+    branches: [verify/v1.0.2-public-20261223]
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native public upgrade and fresh install (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Download verified release installers and test installed binaries
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          test ! -e /usr/local/m-ui
+          work=$(mktemp -d)
+          cleanup(){ if [[ -x /usr/local/m-ui/m-ui ]]; then sudo bash "$work/v1.0.2/install.sh" --remove >"$work/remove.log" 2>&1 || true; fi; rm -rf "$work"; }
+          trap cleanup EXIT
+          for ver in v1.0.1 v1.0.2; do
+            mkdir "$work/$ver"
+            base="https://github.com/Xenofan-git/M-UI-Fusion/releases/download/$ver"
+            for f in install.sh SHA256SUMS BINARY-SHA256SUMS; do
+              curl -fsSL --proto '=https' --proto-redir '=https' --retry 4 "$base/$f" -o "$work/$ver/$f"
+            done
+            (cd "$work/$ver"; grep -E '^[0-9a-f]{64}  install[.]sh$' SHA256SUMS | sha256sum --strict -c -; bash -n install.sh)
+          done
+          installed(){
+            local v="$1" expected actual
+            expected=$(awk -v n="m-ui-linux-$ARCH" '$2==n || $2=="*"n {print $1; seen++}END{if(seen!=1)exit 1}' "$work/$v/BINARY-SHA256SUMS")
+            actual=$(sudo sha256sum /usr/local/m-ui/m-ui | cut -d' ' -f1)
+            test "$actual" = "$expected"
+            test "$(sudo /usr/local/m-ui/m-ui version)" = "$v"
+            sudo systemctl is-active --quiet m-ui
+            pid=$(sudo systemctl show m-ui -p MainPID --value)
+            test "$(sudo sha256sum "/proc/$pid/exe" | cut -d' ' -f1)" = "$expected"
+            echo "PASS: running $v $ARCH $actual"
+          }
+          sudo bash "$work/v1.0.1/install.sh" --version v1.0.1 --no-ssl >"$work/before.log" 2>&1
+          installed v1.0.1
+          sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$work/settings-before"
+          sudo bash "$work/v1.0.2/install.sh" --version v1.0.2 --update --no-ssl >"$work/update.log" 2>&1
+          installed v1.0.2
+          sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$work/settings-after"
+          cmp "$work/settings-before" "$work/settings-after"
+          grep -Fq 'local login page verified' "$work/update.log"
+          echo 'PASS: v1.0.1 -> v1.0.2 upgrade preserves settings'
+          sudo bash "$work/v1.0.2/install.sh" --version v1.0.2 --reinstall --no-ssl >"$work/reinstall.log" 2>&1
+          installed v1.0.2
+          grep -Fq 'local login page verified' "$work/reinstall.log"
+          echo 'PASS: v1.0.2 clean reinstall'
+          sudo bash "$work/v1.0.2/install.sh" --version v1.0.2 --remove >"$work/remove.log" 2>&1
+          test ! -e /usr/local/m-ui/m-ui
+          sudo test -f /usr/local/m-ui/data/state.json
+          ! systemctl is-active --quiet m-ui
+          echo 'PASS: uninstall preserves data'
+  docker:
+    name: Public Docker clean guest (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            distro: debian13
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            distro: ubuntu2404
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.0.2
+      - name: Public GHCR and installer; clean guest, real readiness and reboot
+        run: bash tests/docker-fresh-vm.sh "${{ matrix.arch }}" "${{ matrix.distro }}" public
