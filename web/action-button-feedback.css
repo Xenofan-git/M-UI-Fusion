@@ -536,3 +536,47 @@ html body #view-tproxy #tproxy-refresh#tproxy-refresh::after {
   content: none !important;
   opacity: 0 !important;
 }
+
+/* Authentication save: solid fallback for browsers without color-mix and
+   consistent contrast even when Liquid Glass replaces button paint. */
+html body #settings-pane-authentication #credentials-form #save-credentials {
+  --lb-fill: #08745a !important;
+  --lb-text: #ffffff !important;
+  background: #08745a !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border: 1px solid #075a46 !important;
+  opacity: 1 !important;
+  min-height: var(--ctl, 40px);
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+html body #settings-pane-authentication #credentials-form #save-credentials:hover:not(:disabled),
+html body #settings-pane-authentication #credentials-form #save-credentials:active:not(:disabled) {
+  --lb-fill: #07634d !important;
+  --lb-text: #ffffff !important;
+  background: #07634d !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #064f3e !important;
+}
+html body #settings-pane-authentication #credentials-form #save-credentials:focus-visible {
+  outline: 2px solid #08745a !important;
+  outline-offset: 3px !important;
+}
+html body #settings-pane-authentication #credentials-form #save-credentials:disabled {
+  --lb-fill: #526b64 !important;
+  --lb-text: #ffffff !important;
+  background: #526b64 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #41564f !important;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+}
+html body #settings-pane-authentication #credentials-form #save-credentials::before,
+html body #settings-pane-authentication #credentials-form #save-credentials::after {
+  content: none !important;
+  opacity: 0 !important;
+}

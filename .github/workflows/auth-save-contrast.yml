@@ -1,0 +1,25 @@
+name: Authentication button contrast
+on:
+  push:
+    branches: [fix/auth-save-contrast-20261223]
+  pull_request:
+    paths:
+      - 'web/action-button-feedback.css'
+      - 'web/index.html'
+      - 'web/login.html'
+      - 'tests/auth-save-contrast-browser.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock playwright-core
+      - run: |
+          node tests/action-button-feedback.cjs
+          node tests/mihomo-basics-russian.cjs
+          node tests/panel-settings-ru.cjs
+          MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/auth-save-contrast-browser.cjs
