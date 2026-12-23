@@ -158,7 +158,7 @@ def check_web_update(op):
     check(d.get("updateMode")=="docker" and d.get("canInstall") is False and
           d.get("canReplace") is False and d.get("dockerStatus") in ("unavailable","available","current","ahead"),
           "runtime Docker-specific update check")
-    status, _ = request(op, PANEL_ORIGIN, "/ci-persistent/api/panel/update", {"tag":"v1.0.1"})
+    status, _ = request(op, PANEL_ORIGIN, "/ci-persistent/api/panel/update", {"tag":"v1.0.2"})
     check(status==409, "Docker rejects native updater from authorized panel session")
 
 def import_subscription(op):

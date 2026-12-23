@@ -386,7 +386,7 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      contents: read
+      contents: write
       packages: write
 
     steps:
@@ -420,6 +420,7 @@ jobs:
             type=raw,value=latest,enable=true
 
       - name: Build and push Docker image
+        id: image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -432,3 +433,46 @@ jobs:
             MIHOMO_VERSION=1.19.34
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+
+      - name: Verify public Docker manifest and installer checksums
+        if: github.ref_name != 'v1.0.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INDEX: ${{ steps.image.outputs.digest }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          repo=ghcr.io/xenofan-git/m-ui-fusion
+          cfg=$(mktemp -d)
+          work=$(mktemp -d)
+          trap 'rm -rf "$cfg" "$work"' EXIT
+          export DOCKER_CONFIG="$cfg"
+          cd "$work"
+          for tag in "$GITHUB_REF_NAME" latest; do
+            docker manifest inspect "$repo:$tag" > "$tag.json"
+            python3 -c 'import json,sys; print("\n".join(sorted(x["digest"] for x in json.load(open(sys.argv[1]))["manifests"] if x.get("platform",{}).get("os")=="linux" and x["platform"]["architecture"] in {"amd64","arm64"})))' "$tag.json" > "$tag.children"
+          done
+          cmp "$GITHUB_REF_NAME.children" latest.children
+          python3 - "$GITHUB_REF_NAME.json" <<'PYVERIFY'
+          import json, sys
+          rows={x["platform"]["architecture"]: x["digest"] for x in json.load(open(sys.argv[1]))["manifests"] if x.get("platform",{}).get("os")=="linux" and x["platform"]["architecture"] in {"amd64","arm64"}}
+          assert set(rows)=={"amd64","arm64"}, rows
+          for arch,digest in sorted(rows.items()):
+              print(arch,digest)
+          with open("digests.tsv","w") as f:
+              for arch,digest in sorted(rows.items()): print(arch,digest,sep="\t",file=f)
+          PYVERIFY
+          echo "Docker index: $INDEX"
+          cp "$GITHUB_WORKSPACE/docker-install.sh" .
+          sha256sum docker-install.sh > DOCKER-SHA256SUMS
+          while IFS=$'\t' read -r arch digest; do
+            docker pull --platform "linux/$arch" "$repo@$digest"
+            cid=$(docker create --platform "linux/$arch" "$repo@$digest")
+            docker cp "$cid:/opt/m-ui/bin/m-ui" "m-ui-docker-linux-$arch"
+            docker rm "$cid"
+            sha256sum "m-ui-docker-linux-$arch" >> DOCKER-SHA256SUMS
+          done < digests.tsv
+          test "$(docker run --rm --platform linux/amd64 --entrypoint /opt/m-ui/bin/m-ui "$repo:$GITHUB_REF_NAME" version)" = "$GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" DOCKER-SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          cat DOCKER-SHA256SUMS

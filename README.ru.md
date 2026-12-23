@@ -17,14 +17,14 @@
 
 **Балансировщик из подписки:** в **Mihomo Settings → Балансировщики** нажмите «Добавить балансировщик из подписки», чтобы загрузить узлы, настроить фильтры «Оставить только / Исключить», выбрать серверы и автообновление. Все узлы сохраняются в Outbounds. [Инструкция](docs/OUTBOUND-SUBSCRIPTIONS.ru.md).
 
-**Стабильный релиз v1.0.1:** приоритетные проверки SOCKS5 (включены по умолчанию), упорядоченные fallback-группы, адаптивный Smart Health Monitor, Watchdog Mihomo, постоянная диагностика, восстановление обновлений подписок и усовершенствованное управление правилами и балансировщиками. [Полное двуязычное описание выпуска](docs/releases/v1.0.1.md).
+**Стабильный релиз v1.0.2:** вкладка «Настройки TProxy» для нативного Linux, индивидуальные интервалы проверки SOCKS5 (5–3600 с), удобная сортировка fallback по приоритету, отображение фактического текущего исходящего, отдельные ICMP-пинг и задержка прокси. [Что нового](docs/releases/v1.0.2.md) · [TProxy](docs/TPROXY.md) · [Приоритет SOCKS5](docs/SOCKS5-PRIORITY.md).
 
 ## Быстрая установка одной командой (Linux)
 
 Подключитесь к своему серверу по SSH и выполните одну команду:
 
 ```bash
-bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.1/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.1'
+bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)); then command -v sudo >/dev/null || { echo "Run as root or use an authorized sudo account" >&2; exit 1; }; admin=(sudo); fi; if ! command -v curl >/dev/null || { [ ! -s /etc/ssl/certs/ca-certificates.crt ] && [ ! -s /etc/pki/tls/certs/ca-bundle.crt ] && [ ! -s /etc/ssl/cert.pem ]; }; then command -v apt-get >/dev/null || { echo "Install curl and CA certificates with your package manager" >&2; exit 1; }; "${admin[@]}" apt-get update; "${admin[@]}" apt-get install -y --no-install-recommends curl ca-certificates; fi; f=$(mktemp); trap "rm -f -- $(printf %q "$f")" EXIT; curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.2/install.sh -o "$f"; bash -n "$f"; "${admin[@]}" bash "$f" --version v1.0.2'
 ```
 
 Установщик автоматически определит архитектуру (AMD64, ARM64 и другие поддерживаемые), проверит SHA-256 бинарника M-UI Fusion, установит Mihomo и запустит панель. При новой установке он предложит настроить TLS и выведет адрес панели, логин и пароль. По умолчанию панель слушает все интерфейсы: ограничьте доступ доверенной сетью или межсетевым экраном, не открывайте HTTP-панель в интернет. Для защищённого доступа по SSH-туннелю, резервного копирования, обновления и отката см. [подробную инструкцию](docs/INSTALL.ru.md).
@@ -80,6 +80,8 @@ bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)
 * Basics: режим маршрутизации, версия IP для прямых соединений, IPv6, параллельный TCP, статистика, журналы и базовая маршрутизация
 * Исходящие (включая Snell, WireGuard и OpenVPN) и группы политик: форма, родной YAML и преобразование ссылок
 * Правила маршрутизации, проверяемые сверху вниз, включая правила `AND`
+* **Настройки TProxy** (нативный Linux, выключены по умолчанию): прозрачная маршрутизация внешнего IPv4 TCP/UDP для выбранного LAN/Wi-Fi-интерфейса и клиентов, без дополнительного ядра. [Руководство](docs/TPROXY.md).
+* **Smart Health Monitor:** независимые интервалы для выбранных SOCKS5; остальные исходящие проверяются по общему расписанию. [Настройка](docs/SOCKS5-PRIORITY.md).
 * Исходящие Cloudflare WARP и домашние IP через VPNGate с выбором страны и провайдера
 
 **Multi-control**
@@ -122,10 +124,10 @@ bash -c 'set -eu; export PATH="$PATH:/usr/sbin:/sbin"; admin=(); if ((EUID != 0)
 ~~~bash
 workdir=$(mktemp -d)
 curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
-  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.1/install.sh \
+  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.2/install.sh \
   -o "$workdir/install.sh" &&
 bash -n "$workdir/install.sh" &&
-sudo bash "$workdir/install.sh" --version v1.0.1 --port 34567 --access lan --no-ssl
+sudo bash "$workdir/install.sh" --version v1.0.2 --port 34567 --access lan --no-ssl
 ~~~
 
 Порт 34567 — пример. Параметр --access lan привязывает панель к 0.0.0.0 (по умолчанию при новой установке), --access local — к 127.0.0.1. Можно явно указать --listen-ip с назначенным IP. --no-ssl пропускает настройку TLS; для публичного доступа используйте HTTPS. Для доступа через Tailscale или другую VPN необходим действующий маршрут до панели. При привязке к loopback используйте SSH-туннель. Установщик не отключает firewall и не создаёт маршруты VPN.
@@ -144,14 +146,14 @@ sudo bash "$workdir/install.sh" --version v1.0.1 --port 34567 --access lan --no-
 Для неинтерактивного запуска используйте один явный параметр действия. После скачивания скрипта в предыдущем разделе можно выполнить одну из команд (не все подряд):
 
 ~~~bash
-sudo bash "$workdir/install.sh" --version v1.0.1 --update
-sudo bash "$workdir/install.sh" --version v1.0.1 --reinstall
-sudo bash "$workdir/install.sh" --version v1.0.1 --remove
+sudo bash "$workdir/install.sh" --version v1.0.2 --update
+sudo bash "$workdir/install.sh" --version v1.0.2 --reinstall
+sudo bash "$workdir/install.sh" --version v1.0.2 --remove
 ~~~
 
 При обновлении установщик сохраняет настройки, создаёт проверенный снимок конфигурации в /usr/local/m-ui/data/backups/ (по умолчанию три последних), проверяет готовность панели и выполняет откат при обнаруженной ошибке. Рекомендуется заранее экспортировать резервную копию панели и сохранить внешние TLS-ключи отдельно. Не используйте --no-backup без необходимости.
 
-**Обновление через интерфейс:** нажмите «Обновить панель». Новая сборка определяется по SHA-256, даже если номер релиза не изменился. Если сборка уже актуальна, повторная установка не требуется. Для старых сборок без этого механизма выполните однократное обновление официальным установщиком из файлов релиза. Не скачивайте установщик из старого снимка тега v1.0.1: опубликованные файлы могут быть новее тега.
+**Обновление через интерфейс:** нажмите «Обновить панель». Новая сборка определяется по SHA-256, даже если номер релиза не изменился. Если сборка уже актуальна, повторная установка не требуется. Для старых сборок без этого механизма выполните однократное обновление официальным установщиком из файлов релиза. Скачивайте install.sh из файлов выбранного релиза. Перед откатом на версию без TProxy отключите TProxy.
 
 **Удаление с сохранением данных:** рекомендуемый способ — пункт 3 установщика или --remove. Каталог /usr/local/m-ui/data не удаляется. Чтобы вернуть панель с прежними настройками, повторно скачайте официальный установщик и выполните --update. Другие службы, системные зависимости, VPN и внешние сертификаты не удаляются.
 
@@ -170,11 +172,11 @@ sudo systemctl is-enabled m-ui
 
 Последние две команды — для systemd; для OpenRC используйте rc-service m-ui status и rc-update show. После удаления служба должна быть неактивна, а бинарники отсутствовать. При сохранении данных проверьте наличие /usr/local/m-ui/data/state.json. После установки откройте выданный URL с другого устройства разрешённой сети и проверьте авторизацию. Локальная проверка не гарантирует доступ через внешний firewall, NAT или DNS.
 
-Подробные инструкции: [установка, обновление и восстановление](docs/INSTALL.ru.md) · [релиз v1.0.1](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.1) · [контрольные суммы архивов](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.1/SHA256SUMS) · [контрольные суммы бинарников Linux](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.1/BINARY-SHA256SUMS).
+Подробные инструкции: [установка, обновление и восстановление](docs/INSTALL.ru.md) · [релиз v1.0.2](https://github.com/Xenofan-git/M-UI-Fusion/releases/tag/v1.0.2) · [контрольные суммы архивов](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.2/SHA256SUMS) · [контрольные суммы бинарников Linux](https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.2/BINARY-SHA256SUMS).
 
 ## Docker
 
-На Debian и Ubuntu поддерживаются AMD64 и ARM64. [Установка одной командой](README.md#docker-на-debianubuntu-amd64-и-arm64) загружает готовый образ `ghcr.io/xenofan-git/m-ui-fusion:v1.0.1` и устанавливает Docker Engine, только если он отсутствует. Docker Compose и локальная сборка не нужны.
+На Debian и Ubuntu поддерживаются AMD64 и ARM64. [Установка одной командой](README.md#docker-на-debianubuntu-amd64-и-arm64) загружает готовый образ `ghcr.io/xenofan-git/m-ui-fusion:v1.0.2` и устанавливает Docker Engine, только если он отсутствует. Docker Compose и локальная сборка не нужны.
 
 Обновление, переустановка, резервные копии, восстановление и настройка доступа описаны в [русской Wiki](https://github.com/Xenofan-git/M-UI-Fusion/wiki/Docker-RU).
 
