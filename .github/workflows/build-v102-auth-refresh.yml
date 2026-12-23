@@ -1,0 +1,72 @@
+name: Build v1.0.2 binary refresh candidates
+on:
+  push:
+    branches: [build/v1.0.2-auth-refresh-20261223]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { asset: linux-386, os: linux, arch: '386' }
+          - { asset: linux-amd64, os: linux, arch: amd64 }
+          - { asset: linux-arm64, os: linux, arch: arm64 }
+          - { asset: linux-armv5, os: linux, arch: arm, arm: '5' }
+          - { asset: linux-armv6, os: linux, arch: arm, arm: '6' }
+          - { asset: linux-armv7, os: linux, arch: arm, arm: '7' }
+          - { asset: linux-s390x, os: linux, arch: s390x }
+          - { asset: windows-amd64, os: windows, arch: amd64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7724624892caec257b556d7c0e6038d209b97d76
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Build and inspect archive
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+          GOARM: ${{ matrix.arm }}
+          CGO_ENABLED: '0'
+          GOTOOLCHAIN: local
+          ASSET: ${{ matrix.asset }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7724624892caec257b556d7c0e6038d209b97d76
+          mkdir -p out tmp
+          if [[ "$GOOS" == windows ]]; then
+            bin=m-ui.exe
+            archive=m-ui-windows-amd64.zip
+          else
+            bin=m-ui-$ASSET
+            archive=$bin.tar.gz
+          fi
+          go version
+          go build -trimpath -ldflags='-s -w -X main.version=v1.0.2' -o "tmp/$bin" .
+          file "tmp/$bin"
+          go version -m "tmp/$bin"
+          sha256sum "tmp/$bin"
+          if [[ "$ASSET" == linux-amd64 ]]; then test "$(./tmp/$bin version)" = v1.0.2; fi
+          if [[ "$GOOS" == windows ]]; then
+            (cd tmp && zip -9 "../out/$archive" "$bin")
+            unzip -tq "out/$archive"
+            test "$(unzip -Z1 "out/$archive")" = "$bin"
+          else
+            chmod 0755 "tmp/$bin"
+            tar -C tmp -czf "out/$archive" "$bin"
+            test "$(tar -tzf "out/$archive")" = "$bin"
+          fi
+          (cd out && sha256sum "$archive")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m-ui-${{ matrix.asset }}
+          path: out/*
+          retention-days: 7
