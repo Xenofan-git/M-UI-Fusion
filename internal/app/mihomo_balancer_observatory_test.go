@@ -319,3 +319,44 @@ func TestManualBalancerEditorSnapshotStatusAndProbeIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestBalancerProbeKeepsICMPIndependentOfHTTP(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "offline", http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	got := probeBalancerNode(ctx, strings.TrimPrefix(server.URL, "http://"), "", "local", "https://example.com", "127.0.0.1")
+	if got.Alive || got.Delay != 0 || got.Ping == nil || *got.Ping < 0 || got.PingStatus != "ok" {
+		t.Fatalf("real loopback ICMP must be retained even when proxy delay fails: %+v", got)
+	}
+	healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"delay":37}`))
+	}))
+	defer healthy.Close()
+	got = probeBalancerNode(ctx, strings.TrimPrefix(healthy.URL, "http://"), "", "invalid", "https://example.com", "-invalid-host")
+	if !got.Alive || got.Delay != 37 || got.Ping != nil || got.PingStatus != "no-reply" {
+		t.Fatalf("ICMP refusal must not mark HTTP probe offline: %+v", got)
+	}
+}
+
+func TestBalancerPingTargetUsesOnlyConfiguredNestedCandidate(t *testing.T) {
+	leaf := MihomoOutbound{Name: "SOCKS", Kind: "proxy", Server: "127.0.0.1"}
+	inner := MihomoOutbound{Name: "INNER", Kind: "group", Type: "url-test", Proxies: []string{leaf.Name}}
+	outer := MihomoOutbound{Name: "OUTER", Kind: "group", Type: "fallback", Proxies: []string{inner.Name}}
+	nodes := map[string]MihomoOutbound{leaf.Name: leaf, inner.Name: inner, outer.Name: outer}
+	runtime := map[string]balancerRuntimeProxy{outer.Name: {Now: inner.Name}, inner.Name: {Now: leaf.Name}}
+	host, target, status := balancerPingTarget(outer, nodes, runtime)
+	if host != leaf.Server || target != leaf.Name || status != "" {
+		t.Fatalf("nested candidate not resolved: %q %q %q", host, target, status)
+	}
+	runtime[outer.Name] = balancerRuntimeProxy{Now: leaf.Name}
+	if host, _, status := balancerPingTarget(outer, nodes, runtime); host != "" || status != "unknown" {
+		t.Fatalf("unconfigured runtime target accepted: %q %q", host, status)
+	}
+	outer.Type = "load-balance"
+	if host, _, status := balancerPingTarget(outer, nodes, runtime); host != "" || status != "not-applicable" {
+		t.Fatalf("load-balance must not invent a single ping target: %q %q", host, status)
+	}
+}

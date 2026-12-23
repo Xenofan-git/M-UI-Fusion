@@ -1,10 +1,12 @@
-# M-UI Fusion 1.0.1 — Health monitoring and fallback groups / Мониторинг и группы
+# M-UI Fusion 1.0.2 — TProxy and independent SOCKS5 checks / TProxy и индивидуальные проверки SOCKS5
 
 **English first · Русская версия ниже.**
 
 An enhanced fork of [RomanovCaesar/m-ui v0.3.3](https://github.com/RomanovCaesar/m-ui/releases/tag/v0.3.3), powered by [Mihomo](https://github.com/MetaCubeX/mihomo). **v1.0.0 is the first official release**. It includes the approved emerald cat and reduced logo sizes.
 
 ## English
+
+Current stable release: [v1.0.2 changes](releases/v1.0.2.md).
 
 See [v1.0.1 changes](releases/v1.0.1.md): ordered fallback priorities, nested group monitoring and SOCKS5 priority checks enabled by default.
 
@@ -62,7 +64,7 @@ The script selects the matching Linux release, checks its archive using the publ
 
 ~~~bash
 sudo bash /tmp/m-ui-fusion-install.sh \
-  --version v1.0.1 --listen-ip 127.0.0.1 --port 34567 --no-ssl
+  --version v1.0.2 --listen-ip 127.0.0.1 --port 34567 --no-ssl
 ~~~
 
 Choose another free port if 34567 is already in use. **Save the generated panel URL path, username and password.** No NanoPi-specific paths, IPs or keys are used. This mode keeps the HTTP panel bound to the device loopback rather than exposing it publicly.
@@ -108,7 +110,7 @@ sudo systemctl start m-ui
 Then upgrade (reuse the downloaded installer; never use --no-backup unless you explicitly accept the risk):
 
 ~~~bash
-sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.1
+sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.2
 sudo /usr/local/m-ui/m-ui version
 sudo m-ui status
 ~~~
@@ -120,6 +122,8 @@ The installer preserves existing state and the installed Mihomo binary unless --
 ---
 
 ## Русский
+
+Текущий стабильный релиз: [изменения v1.0.2](releases/v1.0.2.md).
 
 [Изменения v1.0.1](releases/v1.0.1.md): порядок резервных подключений, мониторинг вложенных групп и приоритетная проверка SOCKS5, включённая по умолчанию.
 
@@ -179,7 +183,7 @@ less /tmp/m-ui-fusion-install.sh
 
 ~~~bash
 sudo bash /tmp/m-ui-fusion-install.sh \
-  --version v1.0.1 --listen-ip 127.0.0.1 --port 34567 --no-ssl
+  --version v1.0.2 --listen-ip 127.0.0.1 --port 34567 --no-ssl
 ~~~
 
 Если порт 34567 занят, выберите другой свободный. **Запишите путь панели, логин и пароль, которые выведет установщик.** Привязки к NanoPi, определённым IP-адресам или ключам нет. При таком варианте HTTP-панель слушает только локальный интерфейс устройства.
@@ -225,7 +229,7 @@ sudo systemctl start m-ui
 Затем обновите панель (не применяйте --no-backup без необходимости):
 
 ~~~bash
-sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.1
+sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.2
 sudo /usr/local/m-ui/m-ui version
 sudo m-ui status
 ~~~

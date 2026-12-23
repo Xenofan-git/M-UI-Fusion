@@ -1,0 +1,145 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestTProxyRulesAreScoped(t *testing.T) {
+	c := TProxySettings{Enabled: true, Interface: "wlan0", Subnet: "10.42.6.0/24", Clients: []string{"02:12:34:56:78:90"}}
+	r := tproxyRules(c, false)
+	for _, s := range []string{`iifname "wlan0" ether saddr { 02:12:34:56:78:90 } ip saddr 10.42.6.0/24`, `tproxy ip to 127.0.0.1:17893`, `meta l4proto { tcp, udp }`, `meta nfproto ipv6 counter drop`, `ip daddr @local4 return`, `100.64.0.0/10`, `counter drop`} {
+		if !strings.Contains(r, s) {
+			t.Errorf("missing %s", s)
+		}
+	}
+	for _, s := range []string{"flush ruleset", "hook output", "tailscale0", "eth0", "delete table"} {
+		if strings.Contains(r, s) {
+			t.Errorf("unexpected %s", s)
+		}
+	}
+	if !strings.HasPrefix(tproxyRules(c, true), "delete table inet "+tproxyTable+"\n") {
+		t.Fatal("replacement does not target owned table")
+	}
+	if path := os.Getenv("MUI_TPROXY_RULES_FIXTURE"); path != "" {
+		if err := os.WriteFile(path, []byte(r), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Runs only inside the disposable native Linux network namespace prepared by
+// tests/tproxy-netns.sh. It does not touch interfaces or rules of the host.
+func TestTProxyIsolatedRealMihomo(t *testing.T) {
+	if os.Getenv("MUI_TPROXY_INTEGRATION") != "1" {
+		t.Skip("requires explicit isolated netns")
+	}
+	current, e1 := os.Readlink("/proc/self/ns/net")
+	host, e2 := os.Readlink("/proc/1/ns/net")
+	if e1 != nil || e2 != nil || current == host {
+		t.Fatal("refusing to run on host network")
+	}
+	core := os.Getenv("MUI_TPROXY_MIHOMO")
+	client := os.Getenv("MUI_TPROXY_CLIENT_PID")
+	if core == "" || client == "" {
+		t.Fatal("fixture missing")
+	}
+	dir := t.TempDir()
+	m := &CoreManager{dataDir: dir, state: defaultState()}
+	m.state.Settings.CorePath = core
+	m.state.Settings.APIAddress = "127.0.0.1:29093"
+	m.state.RoutingRules = []MihomoRoutingRule{{Type: "MATCH", Target: "DIRECT"}}
+	if err := m.saveLocked(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.startCore(); err != nil {
+		t.Fatal(err)
+	}
+	defer m.stopCore()
+	c := TProxySettings{Enabled: true, Interface: "lablan", Subnet: "10.77.44.0/24"}
+	defer func() { c.Enabled = false; _ = m.applyTProxy(c) }()
+	probe := func(proto string, want bool) {
+		script := `import socket,sys
+p=sys.argv[1]
+s=socket.socket(socket.AF_INET,socket.SOCK_STREAM if p=="tcp" else socket.SOCK_DGRAM)
+s.settimeout(3)
+s.connect(("198.18.44.2",18080))
+s.sendall(b"gateway-test")
+assert s.recv(1024)==b"gateway-test"
+`
+		out, err := tproxyCmd("", "nsenter", "-t", client, "-n", "python3", "-c", script, proto)
+		if (err == nil) != want {
+			t.Fatalf("probe %s expected %v, err=%v output=%s", proto, want, err, out)
+		}
+	}
+	t.Log("baseline before enable")
+	probe("tcp", true)
+	if err := m.applyTProxy(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.tproxyVerify(); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("after enable")
+	state, err := tproxyHostInspect()
+	if err != nil || state.ruleIface != "lablan" {
+		t.Fatalf("policy must be ingress-scoped: %+v %v", state, err)
+	}
+	probe("tcp", true)
+	probe("udp", true)
+	out, err := tproxyCmd("", "nft", "-j", "list", "chain", "inet", tproxyTable, "intercept")
+	if err != nil || !strings.Contains(string(out), "counter") {
+		t.Fatalf("nft counters unavailable: %v %s", err, out)
+	}
+	// Look for actual captured packets in the TProxy rule, not just an open port.
+	var nft struct {
+		Nftables []map[string]json.RawMessage `json:"nftables"`
+	}
+	if err := json.Unmarshal(out, &nft); err != nil {
+		t.Fatal(err)
+	}
+	seen := false
+	for _, entry := range nft.Nftables {
+		var rule struct {
+			Expr []map[string]json.RawMessage `json:"expr"`
+		}
+		if raw := entry["rule"]; raw != nil && json.Unmarshal(raw, &rule) == nil {
+			for _, expr := range rule.Expr {
+				if b := expr["counter"]; b != nil {
+					var cnt struct {
+						Packets uint64 `json:"packets"`
+					}
+					if json.Unmarshal(b, &cnt) == nil && cnt.Packets > 0 {
+						seen = true
+					}
+				}
+			}
+		}
+	}
+	if !seen {
+		t.Fatal("traffic did not increment TProxy interception counter")
+	}
+	// Reconfiguration can reuse running core and owned table.
+	if err := m.applyTProxy(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.stopCore(); err != nil {
+		t.Fatal(err)
+	}
+	probe("tcp", false)
+	c.Enabled = false
+	if err := m.applyTProxy(c); err != nil {
+		t.Fatal(err)
+	}
+	probe("tcp", true)
+	probe("udp", true)
+	if _, err := tproxyCmd("", "nft", "list", "table", "inet", "lab_neighbor"); err != nil {
+		t.Fatal("neighbor table changed", err)
+	}
+	if state, err := tproxyHostInspect(); err != nil || state.ownTable || state.exactRoute || state.exactRule {
+		t.Fatalf("residual network settings: %+v %v", state, err)
+	}
+	t.Log("real TCP and UDP intercepted, fail-closed while core stopped, neighbor preserved, disable restored normal forwarding")
+}

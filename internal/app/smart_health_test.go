@@ -27,7 +27,7 @@ func TestSmartHealthDefaultsAndValidation(t *testing.T) {
 	if err := validateSmartHealth(cfg); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []SmartHealthSettings{{true, 180, 60, 10, nil, nil, nil}, {true, 180, 60, 10, []string{"unknown"}, nil, nil}, {true, 180, 60, 10, []string{"vk", "vk"}, nil, nil}, {true, 30, 60, 10, []string{"vk"}, nil, nil}} {
+	for _, c := range []SmartHealthSettings{{true, 180, 60, 10, nil, nil, nil, nil}, {true, 180, 60, 10, []string{"unknown"}, nil, nil, nil}, {true, 180, 60, 10, []string{"vk", "vk"}, nil, nil, nil}, {true, 30, 60, 10, []string{"vk"}, nil, nil, nil}} {
 		if validateSmartHealth(c) == nil {
 			t.Fatalf("accepted invalid settings: %#v", c)
 		}
@@ -466,4 +466,43 @@ func TestSmartHealthPreservesNestedFallbackSchedule(t *testing.T) {
 	if groups[0]["interval"] != 180 {
 		t.Fatal("original health interval was mutated")
 	}
+}
+
+
+func TestSmartSocksOverridesAPIAndPersistence(t *testing.T) {
+	state:=defaultState()
+	cfg:=defaultSmartHealth()
+	cfg.Enabled=true
+	cfg.Socks5Intervals=map[string]int{"LaLune":15,"Secondary":60}
+	m:=&CoreManager{state:state,dataDir:t.TempDir()}
+	a:=&App{manager:m}
+	beforeCfg:=cfg
+	beforeCfg.Socks5Intervals=nil
+	state.SmartHealth=&beforeCfg
+	before,err:=renderStateConfig(state)
+	if err!=nil {t.Fatal(err)}
+	put:=func(body []byte) int {
+		w:=httptest.NewRecorder()
+		a.handleSmartHealth(w,httptest.NewRequest(http.MethodPut,"/api/mihomo/smart-health",bytes.NewReader(body)))
+		return w.Code
+	}
+	body,_:=json.Marshal(cfg)
+	if put(body)!=200 {t.Fatal("Override PUT rejected")}
+	loaded:=&CoreManager{dataDir:m.dataDir}
+	if err=loaded.load();err!=nil {t.Fatal(err)}
+	if !reflect.DeepEqual(effectiveSmartHealth(loaded.state).Socks5Intervals,cfg.Socks5Intervals){t.Fatal("Override persistence failed")}
+	cfg.Socks5Intervals=nil
+	body,_=json.Marshal(cfg)
+	if put(body)!=200 || len(effectiveSmartHealth(m.state).Socks5Intervals)!=2 {t.Fatal("Legacy PUT removed overrides")}
+	var payload map[string]any
+	if err=json.Unmarshal(body,&payload);err!=nil{t.Fatal(err)}
+	payload["socks5Intervals"]=map[string]int{"LaLune":4}
+	body,_=json.Marshal(payload)
+	if put(body)!=400 {t.Fatal("Bad interval accepted")}
+	payload["socks5Intervals"]=map[string]int{}
+	body,_=json.Marshal(payload)
+	if put(body)!=200 || len(effectiveSmartHealth(m.state).Socks5Intervals)!=0 {t.Fatal("Explicit empty list failed to clear overrides")}
+	// The feature changes controller scheduling, not configured group members.
+	after,err:=renderStateConfig(m.state)
+	if err!=nil || !bytes.Equal(before,after) {t.Fatal("Individual SOCKS5 scheduling changed generated Mihomo config")}
 }

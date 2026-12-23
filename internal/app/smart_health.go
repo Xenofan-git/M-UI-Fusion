@@ -34,6 +34,7 @@ type SmartHealthSettings struct {
 	Services        []string       `json:"services"`
 	Catalog         []smartService `json:"catalog,omitempty"`
 	Socks5Priority  *bool          `json:"socks5Priority"`
+	Socks5Intervals map[string]int `json:"socks5Intervals,omitempty"`
 }
 type smartService struct {
 	ID       string `json:"id"`
@@ -68,6 +69,7 @@ func effectiveSmartHealth(s State) SmartHealthSettings {
 	result := *s.SmartHealth
 	priority := smartPriorityEnabled(result)
 	result.Socks5Priority = &priority
+	result.Socks5Intervals = maps.Clone(result.Socks5Intervals)
 	result.Services = slices.Clone(result.Services)
 	result.Catalog = slices.Clone(result.Catalog)
 	return result
@@ -77,6 +79,32 @@ func effectiveSmartHealth(s State) SmartHealthSettings {
 func smartPriorityEnabled(s SmartHealthSettings) bool {
 	return s.Socks5Priority == nil || *s.Socks5Priority
 }
+
+// Monitored group members use their group URL. Explicit overrides also
+// opt otherwise standalone configured SOCKS5 outbounds into priority checks.
+func smartPriorityTargets(cfg SmartHealthSettings, plan *smartPlan) []smartGroup {
+	if plan == nil { return nil }
+	var result []smartGroup
+	seen := make(map[string]bool)
+	for _, group := range plan.Socks5 {
+		if _, selected := cfg.Socks5Intervals[group.Name]; selected && !seen[group.Name] {
+			result = append(result,group)
+			seen[group.Name] = true
+		}
+	}
+	for _, group := range plan.AvailableSocks5 {
+		if _, selected := cfg.Socks5Intervals[group.Name]; selected && !seen[group.Name] {
+			result = append(result,group)
+			seen[group.Name] = true
+		}
+	}
+	return result
+}
+
+func smartSocksSecondsFor(s SmartHealthSettings, name string) int {
+	return s.Socks5Intervals[name]
+}
+
 func (s SmartHealthSettings) catalog() []smartService {
 	if s.Catalog == nil {
 		return slices.Clone(smartServices)
@@ -139,6 +167,14 @@ func smartValidServiceEndpoint(s smartService) bool {
 	return true
 }
 func validateSmartHealth(s SmartHealthSettings) error {
+	if len(s.Socks5Intervals) > 2000 {
+		return fmt.Errorf("Слишком много индивидуальных интервалов SOCKS5")
+	}
+	for name, interval := range s.Socks5Intervals {
+		if strings.TrimSpace(name) == "" || len(name) > 512 || interval < 5 || interval > 3600 {
+			return fmt.Errorf("Некорректный индивидуальный интервал SOCKS5 (5–3600 сек.)")
+		}
+	}
 	if s.NormalSeconds < 30 || s.NormalSeconds > 3600 || s.DegradedSeconds < 10 || s.DegradedSeconds > s.NormalSeconds || s.OfflineSeconds < 5 || s.OfflineSeconds > s.DegradedSeconds {
 		return fmt.Errorf("Интервалы: штатный 30–3600 сек., ускоренный 10–штатный, аварийный 5–ускоренный")
 	}
@@ -177,6 +213,7 @@ type smartGroup struct {
 type smartPlan struct {
 	Groups []smartGroup
 	Socks5 []smartGroup
+	AvailableSocks5 []smartGroup
 }
 
 // Extract unique SOCKS5 members from monitored groups. Reuse the same URL
@@ -314,7 +351,16 @@ func smartPlanFromConfig(config []byte) *smartPlan {
 			return nil
 		}
 	}
-	return &smartPlan{Groups: groups, Socks5: smartSocksPlan(cfg.Proxies, groups)}
+	var available []smartGroup
+	seen := map[string]bool{}
+	for _, p := range cfg.Proxies {
+		name, _ := p["name"].(string)
+		if name != "" && !seen[name] && strings.EqualFold(fmt.Sprint(p["type"]), "socks5") {
+			available = append(available, smartGroup{name, defaultMihomoTestURL, 8000, map[string]bool{name:true}})
+			seen[name] = true
+		}
+	}
+	return &smartPlan{Groups: groups, Socks5: smartSocksPlan(cfg.Proxies, groups), AvailableSocks5: available}
 }
 
 type smartServiceResult struct {
@@ -326,6 +372,82 @@ type smartEvent struct {
 	At   time.Time `json:"at"`
 	Mode string    `json:"mode"`
 }
+// The separate priority schedule shares the last direct result with a full
+// cycle. The same SOCKS5 batch never runs concurrently with itself.
+type smartSocksNodeStatus struct {
+	Name     string    `json:"name"`
+	Interval int       `json:"interval"`
+	Running  bool      `json:"running"`
+	Last     time.Time `json:"last"`
+	Next     time.Time `json:"next"`
+	Healthy  bool      `json:"healthy"`
+	Known    bool      `json:"known"`
+}
+type smartSocksStatus struct {
+	Active  bool                   `json:"active"`
+	Running bool                   `json:"running"`
+	Last    time.Time              `json:"last"`
+	Next    time.Time              `json:"next"`
+	Healthy int                    `json:"healthy"`
+	Total   int                    `json:"total"`
+	Known   bool                   `json:"known"`
+	Nodes   []smartSocksNodeStatus `json:"nodes"`
+}
+type smartSocksEntry struct {
+	seconds int
+	begin, last, next time.Time
+	healthy, known bool
+}
+type smartSocksFlight struct {
+	entry *smartSocksEntry
+	done chan struct{}
+	cancel context.CancelFunc
+}
+type smartSocksRuntime struct {
+	plan *smartPlan
+	started time.Time
+	entries map[string]*smartSocksEntry
+	flights map[string]*smartSocksFlight
+}
+func (s *smartSocksRuntime) reset(plan *smartPlan, started time.Time) {
+	for _, flight := range s.flights {
+		flight.cancel()
+	}
+	s.plan, s.started = plan, started
+	s.entries = make(map[string]*smartSocksEntry)
+	if s.flights == nil {
+		s.flights = make(map[string]*smartSocksFlight)
+	}
+	// Keep cancelled in-flight requests counted until their owners finish.
+}
+
+func (s *smartSocksRuntime) reconcile(cfg SmartHealthSettings, plan *smartPlan, started time.Time) {
+	if s.plan != plan || s.started != started || s.entries == nil {
+		s.reset(plan, started)
+	}
+	targets := smartPriorityTargets(cfg, plan)
+	seen := make(map[string]bool,len(targets))
+	for _, g := range targets {
+		seen[g.Name] = true
+		seconds := smartSocksSecondsFor(cfg, g.Name)
+		entry := s.entries[g.Name]
+		if entry == nil {
+			s.entries[g.Name] = &smartSocksEntry{seconds: seconds}
+		} else if entry.seconds != seconds {
+			entry.seconds = seconds
+			if !entry.begin.IsZero() {
+				entry.next = entry.begin.Add(time.Duration(seconds)*time.Second)
+			}
+		}
+	}
+	for name := range s.entries {
+		if !seen[name] {
+			if flight := s.flights[name]; flight != nil { flight.cancel() }
+			delete(s.entries,name)
+		}
+	}
+}
+
 type smartStatus struct {
 	Mode     string               `json:"mode"`
 	Applied  bool                 `json:"applied"`
@@ -337,6 +459,7 @@ type smartStatus struct {
 	Next     time.Time            `json:"next"`
 	Controls []smartServiceResult `json:"controls"`
 	Events   []smartEvent         `json:"events"`
+	Socks5 smartSocksStatus `json:"socks5"`
 }
 type smartRuntime struct {
 	applied         *smartPlan
@@ -345,10 +468,15 @@ type smartRuntime struct {
 	lastCoreRunning bool
 	startupDeadline time.Time
 	status          smartStatus
+	socks           smartSocksRuntime
+}
+
+func smartGeneralSettingsEqual(a, b SmartHealthSettings) bool {
+	return a.Enabled == b.Enabled && a.NormalSeconds == b.NormalSeconds && a.DegradedSeconds == b.DegradedSeconds && a.OfflineSeconds == b.OfflineSeconds && slices.Equal(a.Services, b.Services) && slices.Equal(a.catalog(), b.catalog())
 }
 
 func smartSettingsEqual(a, b SmartHealthSettings) bool {
-	return a.Enabled == b.Enabled && smartPriorityEnabled(a) == smartPriorityEnabled(b) && a.NormalSeconds == b.NormalSeconds && a.DegradedSeconds == b.DegradedSeconds && a.OfflineSeconds == b.OfflineSeconds && slices.Equal(a.Services, b.Services) && slices.Equal(a.catalog(), b.catalog())
+	return smartGeneralSettingsEqual(a, b) && smartPriorityEnabled(a) == smartPriorityEnabled(b) && maps.Equal(a.Socks5Intervals, b.Socks5Intervals)
 }
 func (m *CoreManager) smartModeLocked(mode string) {
 	s := &m.smartHealth.status
@@ -380,6 +508,7 @@ func (m *CoreManager) smartStatusLocked() smartStatus {
 	if !cfg.Enabled || s.Pending {
 		s.Running = false
 	}
+	s.Socks5 = m.smartSocksStatusLocked(cfg)
 	s.Controls = slices.Clone(s.Controls)
 	s.Events = slices.Clone(s.Events)
 	return s
@@ -400,6 +529,9 @@ func (a *App) handleSmartHealth(w http.ResponseWriter, r *http.Request) {
 		if input.Socks5Priority == nil {
 			input.Socks5Priority = effectiveSmartHealth(m.state).Socks5Priority
 		}
+		if input.Socks5Intervals == nil {
+			input.Socks5Intervals = maps.Clone(effectiveSmartHealth(m.state).Socks5Intervals)
+		}
 		if err := validateSmartHealth(input); err != nil {
 			m.mu.Unlock()
 			writeJSON(w, 400, apiResponse{Message: err.Error()})
@@ -410,6 +542,10 @@ func (a *App) handleSmartHealth(w http.ResponseWriter, r *http.Request) {
 		err := m.saveLocked()
 		if err != nil {
 			m.state.SmartHealth = old
+		} else if m.smartSocksActiveLocked(input,m.smartHealth.applied) {
+			m.smartHealth.socks.reconcile(input,m.smartHealth.applied,m.started)
+		} else {
+			m.smartHealth.socks.reset(nil,time.Time{})
 		}
 		m.mu.Unlock()
 		if err != nil {
@@ -422,8 +558,9 @@ func (a *App) handleSmartHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	m.mu.Lock()
 	settings, status := effectiveSmartHealth(m.state), m.smartStatusLocked()
+	outbounds := smartSocksOutbounds(m.state, settings, m.smartHealth.applied)
 	m.mu.Unlock()
-	writeJSON(w, 200, apiResponse{OK: true, Data: map[string]any{"settings": settings, "status": status, "catalog": settings.catalog()}})
+	writeJSON(w, 200, apiResponse{OK: true, Data: map[string]any{"settings": settings, "status": status, "catalog": settings.catalog(), "socks5Outbounds": outbounds}})
 }
 func smartLocalController(address string) (string, error) {
 	host, port := hostPortFromAddress(address)
@@ -626,6 +763,7 @@ func smartAnyControl(results []smartServiceResult) bool {
 	return slices.ContainsFunc(results, func(r smartServiceResult) bool { return r.OK })
 }
 func (m *CoreManager) monitorSmartHealth() {
+	go m.monitorSmartSocks()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
@@ -650,7 +788,7 @@ func (m *CoreManager) smartHealthTick() {
 		m.mu.Unlock()
 		return
 	}
-	if !smartSettingsEqual(r.settings, cfg) || r.lastPlan != plan || r.lastCoreRunning != (cmd != nil) {
+	if !smartGeneralSettingsEqual(r.settings, cfg) || r.lastPlan != plan || r.lastCoreRunning != (cmd != nil) {
 		r.settings = cfg
 		r.lastPlan = plan
 		r.lastCoreRunning = cmd != nil
@@ -689,12 +827,12 @@ func (m *CoreManager) smartHealthTick() {
 			return smartCheckControls(ctx, cfg.catalog(), ids, first)
 		},
 		func(ctx context.Context) bool { return watchdogProbe(ctx, address, secret) == "healthy" },
-		func(ctx context.Context) smartScanResult { return smartScanGroups(ctx, plan, address, secret, true) },
+		func(ctx context.Context) smartScanResult { return m.smartSocksScan(ctx, plan, address, secret) },
 	)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r.status.Running = false
-	if m.cmd != cmd || r.applied != plan || !smartSettingsEqual(cfg, effectiveSmartHealth(m.state)) {
+	if m.cmd != cmd || r.applied != plan || !smartGeneralSettingsEqual(cfg, effectiveSmartHealth(m.state)) {
 		r.status.Next = time.Time{}
 		return
 	}
@@ -727,6 +865,191 @@ func (m *CoreManager) smartHealthTick() {
 	}
 	duration := time.Since(started).Milliseconds()
 	m.diagnosticLocked("health_cycle", diagnosticHealthFrom(r.status, &duration))
+}
+
+// Called under m.mu. A disabled or stopped monitor never schedules probes.
+func (m *CoreManager) smartSocksActiveLocked(cfg SmartHealthSettings, plan *smartPlan) bool {
+	return cfg.Enabled && smartPriorityEnabled(cfg) && m.cmd != nil &&
+		plan != nil && plan == m.smartHealth.applied && len(smartPriorityTargets(cfg,plan)) > 0 &&
+		validateSmartHealth(cfg) == nil
+}
+
+type smartSocksOutbound struct {
+	Name string `json:"name"`
+	Monitored bool `json:"monitored"`
+}
+func smartSocksOutbounds(state State, cfg SmartHealthSettings, plan *smartPlan) []smartSocksOutbound {
+	names := make(map[string]bool)
+	for _, node := range state.Outbounds {
+		if node.Kind == "proxy" && strings.EqualFold(node.Type, "socks5") && node.Name != "" {
+			names[node.Name] = false
+		}
+	}
+	if plan != nil {
+		for _, g := range plan.Socks5 { if _,exists:=names[g.Name]; !exists { names[g.Name]=false } }
+		for _, g := range plan.AvailableSocks5 { if _,exists:=names[g.Name]; !exists { names[g.Name]=false } }
+		for _, g := range smartPriorityTargets(cfg,plan) {
+			names[g.Name] = true
+		}
+	}
+	result := make([]smartSocksOutbound, 0, len(names))
+	for name, monitored := range names {
+		result = append(result, smartSocksOutbound{name, monitored})
+	}
+	slices.SortFunc(result, func(a, b smartSocksOutbound) int { return strings.Compare(a.Name, b.Name) })
+	return result
+}
+
+func (m *CoreManager) smartSocksStatusLocked(cfg SmartHealthSettings) smartSocksStatus {
+	plan, r := m.smartHealth.applied, &m.smartHealth.socks
+	if !m.smartSocksActiveLocked(cfg, plan) {
+		return smartSocksStatus{}
+	}
+	targets := smartPriorityTargets(cfg,plan)
+	status := smartSocksStatus{Active: true, Total: len(targets), Known: true}
+	for _, g := range targets {
+		node := smartSocksNodeStatus{Name: g.Name, Interval: smartSocksSecondsFor(cfg, g.Name)}
+		if r.plan == plan && r.started == m.started {
+			if e := r.entries[g.Name]; e != nil {
+				node.Last, node.Next, node.Healthy, node.Known = e.last, e.next, e.healthy, e.known
+				node.Running = r.flights[g.Name] != nil
+			}
+		}
+		status.Nodes = append(status.Nodes, node)
+		status.Running = status.Running || node.Running
+		status.Known = status.Known && node.Known
+		if node.Healthy {
+			status.Healthy++
+		}
+		if node.Last.After(status.Last) {
+			status.Last = node.Last
+		}
+		if !node.Next.IsZero() && (status.Next.IsZero() || node.Next.Before(status.Next)) {
+			status.Next = node.Next
+		}
+	}
+	return status
+}
+
+func (m *CoreManager) monitorSmartSocks() {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		m.smartSocksTick()
+	}
+}
+
+func (m *CoreManager) smartSocksTick() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cfg, plan := effectiveSmartHealth(m.state), m.smartHealth.applied
+	if !m.smartSocksActiveLocked(cfg, plan) {
+		if m.smartHealth.socks.plan != nil {
+			m.smartHealth.socks.reset(nil, time.Time{})
+		}
+		return
+	}
+	m.smartSocksStartLocked(cfg, plan, m.watchdog.controller, m.watchdog.secret)
+}
+
+// Start each due SOCKS5 independently; a slow member cannot block another
+// member's timer. Never overlap probes of one name, and cap parallel checks.
+func (m *CoreManager) smartSocksStartLocked(cfg SmartHealthSettings, plan *smartPlan, address, secret string) []chan struct{} {
+	r := &m.smartHealth.socks
+	r.reconcile(cfg, plan, m.started)
+	now := time.Now()
+	targets := smartPriorityTargets(cfg,plan)
+	wait := make([]chan struct{}, 0, len(targets))
+	var due []smartGroup
+	for _, group := range targets {
+		entry := r.entries[group.Name]
+		if flight := r.flights[group.Name]; flight != nil {
+			if flight.entry == entry { wait = append(wait, flight.done) }
+			continue
+		}
+		if entry.next.IsZero() || !now.Before(entry.next) { due=append(due,group) }
+	}
+	// Oldest due first so a large collection of fast timers can't starve nodes.
+	slices.SortStableFunc(due,func(a,b smartGroup)int{return r.entries[a.Name].next.Compare(r.entries[b.Name].next)})
+	for _, group := range due {
+		if len(r.flights) >= 10 { break }
+		entry := r.entries[group.Name]
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		flight := &smartSocksFlight{entry: entry, done: make(chan struct{}), cancel: cancel}
+		entry.begin = now
+		r.flights[group.Name] = flight
+		wait = append(wait, flight.done)
+		go m.smartSocksProbe(ctx, plan, group, entry, flight, address, secret)
+	}
+	return wait
+}
+
+func (m *CoreManager) smartSocksProbe(ctx context.Context, plan *smartPlan, g smartGroup, entry *smartSocksEntry, flight *smartSocksFlight, address, secret string) {
+	healthy, known := smartProbeGroup(ctx, address, secret, g, true)
+	flight.cancel()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := &m.smartHealth.socks
+	if r.flights[g.Name] == flight {
+		delete(r.flights, g.Name)
+	}
+	defer close(flight.done)
+	cfg := effectiveSmartHealth(m.state)
+	interval,selected := cfg.Socks5Intervals[g.Name]
+	if !selected || r.plan != plan || r.started != m.started || r.entries[g.Name] != entry ||
+		!m.smartSocksActiveLocked(cfg, plan) {
+		return
+	}
+	wasHealthy := entry.healthy
+	entry.healthy, entry.known, entry.last = healthy[g.Name], known, time.Now()
+	entry.seconds = interval
+	entry.next = entry.begin.Add(time.Duration(entry.seconds)*time.Second)
+	if !entry.next.After(entry.last) {
+		entry.next = entry.last.Add(time.Second)
+	}
+	if !wasHealthy && entry.healthy && m.smartHealth.status.Mode == "offline" && !m.smartHealth.status.Running {
+		m.smartHealth.status.Next = time.Time{}
+	}
+}
+
+// General cycles reuse recent distinct leaf results and wait only for the
+// currently running priority probes. The independent ticks never call /group.
+func (m *CoreManager) smartSocksScan(ctx context.Context, plan *smartPlan, address, secret string) smartScanResult {
+	m.mu.Lock()
+	cfg := effectiveSmartHealth(m.state)
+	if !m.smartSocksActiveLocked(cfg, plan) {
+		m.mu.Unlock()
+		return smartScanResult{}
+	}
+	wait := m.smartSocksStartLocked(cfg, plan, address, secret)
+	m.mu.Unlock()
+	for _, done := range wait {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return smartScanResult{}
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cfg = effectiveSmartHealth(m.state)
+	r := &m.smartHealth.socks
+	if !m.smartSocksActiveLocked(cfg, plan) || r.plan != plan || r.started != m.started {
+		return smartScanResult{}
+	}
+	result := smartScanResult{Healthy:make(map[string]bool), Known:true}
+	for _, g := range smartPriorityTargets(cfg,plan) {
+		e := r.entries[g.Name]
+		if e == nil {
+			result.Known = false
+			continue
+		}
+		result.Known = result.Known && e.known
+		if e.healthy {
+			result.Healthy[g.Name] = true
+		}
+	}
+	return result
 }
 
 type smartCycleResult struct {

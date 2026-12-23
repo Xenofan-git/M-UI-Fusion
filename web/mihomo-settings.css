@@ -1869,3 +1869,303 @@ html body #smart-health-root #smart-health-editor #smart-health-editor-protocol{
 .fbs-priority-controls[hidden]{display:none!important}
 .fbs-priority-rank{min-width:1.5em;text-align:center;font-variant-numeric:tabular-nums;color:var(--text);font-weight:600}
 html body #mihomo-outbound-modal .fbs-editor .fbs-priority-button{min-width:28px;width:28px;height:28px;padding:0!important;line-height:1}
+
+/* Manual balancers: fit the member table and its priority controls to the dialog. */
+.fbs-manual-editor{min-width:0;max-width:100%;box-sizing:border-box}
+.fbs-manual-editor .fbs-table-wrap{min-width:0;max-width:100%;overflow-x:hidden}
+.fbs-table.fbs-manual-table{width:100%;min-width:0!important;max-width:100%;table-layout:fixed}
+.fbs-manual-table th,.fbs-manual-table td{box-sizing:border-box;padding:7px 5px}
+.fbs-manual-table th:nth-child(1){width:54px}
+.fbs-manual-table th:nth-child(2){width:76px}
+.fbs-manual-table th:nth-child(4){width:70px}
+.fbs-manual-table th:nth-child(5){width:84px}
+.fbs-manual-table th.fbs-remove-heading{width:132px;text-align:center}
+.fbs-manual-table td.fbs-remove-cell{text-align:center;white-space:nowrap;padding:4px 3px}
+.fbs-manual-table .fbs-protocol,.fbs-manual-table .fbs-node,.fbs-manual-table .fbs-node-name{overflow-wrap:anywhere;word-break:break-word}
+.fbs-manual-table .fbs-priority-controls{gap:3px;white-space:nowrap}
+.fbs-manual-table .fbs-priority-rank{min-width:16px;font-size:12px}
+.fbs-priority-hint{margin:0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button{
+  --lb-fill:#f3f0f8!important;--lb-text:#54228d!important;
+  display:inline-flex!important;align-items:center;justify-content:center;
+  width:26px;min-width:26px;height:28px;padding:0!important;
+  background:#f3f0f8!important;background-image:none!important;
+  color:#54228d!important;-webkit-text-fill-color:#54228d!important;
+  border:1px solid #7522b7!important;border-radius:6px!important;
+  font-size:17px!important;font-weight:700;line-height:1!important;
+  opacity:1!important;filter:none!important;box-shadow:none!important;transition:none!important;
+}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button:hover,
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button:active{
+  --lb-fill:#e5d9f4!important;--lb-text:#482071!important;
+  background:#e5d9f4!important;color:#482071!important;-webkit-text-fill-color:#482071!important;
+}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button:focus-visible{outline:2px solid #7522b7!important;outline-offset:1px}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button::before,
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button::after{content:none!important;opacity:0!important}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button[hidden],
+.fbs-manual-table .fbs-priority-controls[hidden],
+.fbs-manual-editor .fbs-priority-hint[hidden],
+.fbs-manual-table [data-sort][hidden],
+.fbs-manual-table .fbs-priority-caption[hidden]{display:none!important}
+@media(max-width:700px){
+  .fbs-table.fbs-manual-table,.fbs-manual-table thead,.fbs-manual-table tbody{display:block;width:100%}
+  .fbs-manual-table thead tr{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:center}
+  .fbs-manual-table thead th{width:auto!important;min-width:0;white-space:normal;padding:6px 3px}
+  .fbs-manual-table thead th:nth-child(2),.fbs-manual-table thead th.fbs-remove-heading{display:none}
+  .fbs-manual-table tbody tr[data-node]{
+    display:grid;grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) minmax(108px,1.25fr);
+    grid-template-areas:"select name name action" "proto proto ping delay";
+    align-items:center;column-gap:2px;padding:5px 3px;border-bottom:1px solid var(--stroke);
+  }
+  .fbs-manual-table tbody tr[data-node]>td{display:block;min-width:0;max-width:none;width:auto;padding:4px 2px;border:0}
+  .fbs-manual-table tbody tr[data-node]>td:nth-child(1){grid-area:select}
+  .fbs-manual-table .fbs-protocol{grid-area:proto}
+  .fbs-manual-table .fbs-node{grid-area:name}
+  .fbs-manual-table .fbs-ping{grid-area:ping}
+  .fbs-manual-table .fbs-delay{grid-area:delay}
+  .fbs-manual-table .fbs-remove-cell{grid-area:action;text-align:right;white-space:nowrap}
+  .fbs-manual-table .fbs-ping,.fbs-manual-table .fbs-delay{white-space:normal;overflow-wrap:anywhere;font-size:11px}
+  .fbs-manual-table .fbs-ping::before,.fbs-manual-table .fbs-delay::before{display:block;font-weight:400;color:var(--muted);font-size:10px}
+  .fbs-manual-table .fbs-ping::before{content:"Пинг"}
+  .fbs-manual-table .fbs-delay::before{content:"Задержка"}
+  .fbs-manual-table tbody tr.fbs-empty-row,.fbs-manual-table tbody tr.fbs-empty-row td{display:block;width:100%}
+}
+
+/* Measurement headers and values use the same centerline in every theme. */
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(4),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(5),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td.fbs-ping,
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td.fbs-delay{
+  text-align:center!important;padding-left:4px;padding-right:4px;
+}
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(4)>button,
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(5)>button{
+  margin-inline:auto;text-align:center!important;
+}
+.fbs-table td.fbs-ping{white-space:normal;overflow-wrap:anywhere}
+
+/* In fallback mode the sort headers become ordinary, readable labels.
+   Preserve the very same header elements when switching group type. */
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table th button[data-sort]{
+  display:inline-block!important;width:auto!important;max-width:100%;
+  min-width:0!important;white-space:normal!important;text-align:inherit!important;
+  background:transparent!important;color:var(--text-strong)!important;
+  -webkit-text-fill-color:var(--text-strong)!important;
+  opacity:1!important;border:0!important;box-shadow:none!important;
+}
+html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table th button[data-sort]:disabled{
+  cursor:default!important;opacity:1!important;
+}
+
+/* The generic 900px breakpoint hides columns 3 and 4 on ordinary tables.
+   Balancer member tables must retain names and ICMP readings at every width. */
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(3),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td:nth-child(3),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table th:nth-child(4),
+html body #mihomo-outbound-modal .fbs-editor .fbs-table td:nth-child(4){
+  display:table-cell!important;
+}
+@media(max-width:700px){
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table thead th:nth-child(3),
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table thead th:nth-child(4),
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table tbody td:nth-child(3),
+  html body #mihomo-outbound-modal .fbs-editor .fbs-manual-table tbody td:nth-child(4){
+    display:block!important;
+  }
+}
+
+/* Narrow card rows: allow long column captions/addresses to wrap and reserve
+   enough space for the rank, two arrows and remove action at 320px. */
+@media(max-width:700px){
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table-wrap,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table thead,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-table tbody{
+    box-sizing:border-box;min-width:0!important;max-width:100%!important;
+  }
+  .fbs-manual-table thead tr{grid-template-columns:repeat(4,minmax(0,1fr));max-width:100%;}
+  html body #mihomo-outbound-modal .fbs-manual-table thead th,
+  html body #mihomo-outbound-modal .fbs-manual-table thead th button,
+  html body #mihomo-outbound-modal .fbs-manual-table thead th label{
+    min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important;
+  }
+  .fbs-manual-table thead th label{display:flex;align-items:center;flex-wrap:wrap;gap:2px;}
+  .fbs-manual-table tbody tr[data-node]{grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) minmax(98px,1.25fr);max-width:100%;}
+  html body #mihomo-outbound-modal .fbs-manual-table tbody tr[data-node] td.fbs-remove-cell{
+    display:flex!important;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:2px;
+  }
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-controls{gap:2px;}
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-priority-button,
+  html body #mihomo-outbound-modal .fbs-manual-editor .fbs-remove-member{
+    width:24px!important;min-width:24px!important;max-width:24px!important;
+    height:28px!important;margin:0!important;padding:0!important;box-sizing:border-box;
+  }
+  .fbs-manual-table .fbs-priority-rank{min-width:13px;}
+  .fbs-manual-table .fbs-node-name,.fbs-manual-table .fbs-flag{max-width:100%;}
+}
+
+/* First fallback priority is a preference, not the live-candidate indicator. */
+html body #mihomo-outbound-modal .fbs-manual-table .fbs-primary-badge{
+  display:inline-block;vertical-align:middle;margin:2px 0 2px 5px;padding:2px 6px;
+  max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;
+  border:1px solid #08745a;border-radius:6px;background:#08745a;
+  color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:10px;font-weight:600;line-height:1.3;
+}
+html body #mihomo-outbound-modal .fbs-manual-table .fbs-primary-badge[hidden]{display:none!important}
+@media(max-width:700px){
+ html body #mihomo-outbound-modal .fbs-manual-table .fbs-primary-badge{
+  margin:3px 0 0;padding:2px 4px;
+ }
+}
+
+/* The priority switch uses the exact same visible track/thumb as the master switch. */
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority+span{
+ background:var(--sh-off-edge,#687981)!important;border:1px solid var(--sh-off-edge,#687981)!important;
+ box-shadow:none!important;
+}
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:checked+span{
+ background:#009b77!important;border-color:#009b77!important;
+}
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority+span::after,
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:checked+span::after{
+ background:#fff!important;
+}
+html body #smart-health-root .smart-health-switch #smart-health-socks5-priority:focus-visible+span{
+ outline:2px solid var(--sh-purple,#7522b7)!important;outline-offset:3px;
+}
+
+
+/* Collapsible SOCKS5-specific schedule, matching the other monitor sections. */
+#smart-health-root .smart-health-socks5-overrides{display:flex;flex-direction:column;gap:8px;padding:8px 0;min-width:0;}
+#smart-health-root .smart-health-socks5-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+#smart-health-root #smart-health-socks5-overrides{display:grid;gap:8px;min-width:0;}
+#smart-health-root .smart-health-socks5-override{
+ display:grid;grid-template-columns:minmax(0,1fr) 104px 34px;
+ gap:6px;align-items:center;border:1px solid var(--sh-line);border-radius:8px;padding:8px;min-width:0;
+}
+#smart-health-root .smart-health-socks5-override select:not(.mui-native-select),
+#smart-health-root .smart-health-socks5-override input{
+ width:100%;min-width:0;max-width:100%;box-sizing:border-box;height:36px;
+ padding:0 8px;border:1px solid var(--sh-line);border-radius:7px;
+ background:var(--sh-card);color:var(--text-strong);font-size:13px;
+}
+#smart-health-root .smart-health-socks5-node-status{grid-column:1/-1;overflow-wrap:anywhere;}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save{
+ --lb-text:#fff!important;--lb-fill:#08745a!important;
+ background:#08745a!important;background-image:none!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+ border:1px solid #075a46!important;opacity:1!important;filter:none!important;box-shadow:none!important;transition:none!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:hover:not(:disabled),
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:hover:not(:disabled){
+ background:#07634d!important;--lb-fill:#07634d!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:disabled,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:disabled{
+ background:#526b64!important;border-color:#41564f!important;color:#fff!important;-webkit-text-fill-color:#fff!important;cursor:not-allowed!important;
+}
+html body #smart-health-root .smart-health-socks5-remove{
+ display:inline-flex;align-items:center;justify-content:center;
+ width:32px;height:32px;min-width:32px;padding:0!important;border:1px solid #a33636!important;border-radius:7px;
+ background:#fff0ee!important;color:#a33636!important;-webkit-text-fill-color:#a33636!important;
+ font-size:22px;font-weight:500;line-height:1;opacity:1!important;filter:none!important;box-shadow:none!important;transition:none!important;
+}
+html body #smart-health-root .smart-health-socks5-remove:hover:not(:disabled){background:#f9dcd7!important;color:#8f2929!important;-webkit-text-fill-color:#8f2929!important}
+html body #smart-health-root .smart-health-socks5-remove:disabled{opacity:.6!important;cursor:not-allowed;}
+html body.dark #smart-health-root .smart-health-socks5-remove{background:#442b2b!important;color:#ffb8b3!important;-webkit-text-fill-color:#ffb8b3!important;}
+@media(max-width:450px){
+ #smart-health-root .smart-health-socks5-override{grid-template-columns:minmax(0,1fr) 104px 32px;gap:4px;padding:6px;}
+}
+
+/* Real buttons and unified dropdown/stepper controls for the SOCKS5 editor. */
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save{
+ appearance:none!important;-webkit-appearance:none!important;box-sizing:border-box;
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px;
+ min-height:36px!important;height:auto!important;max-width:100%;padding:8px 14px!important;
+ border-radius:8px!important;line-height:1.3!important;font-size:13px!important;font-weight:600!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;text-shadow:none!important;
+ box-shadow:0 2px 7px rgba(0,70,53,.19)!important;cursor:pointer;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add::before{
+ content:"+"!important;position:static!important;display:inline-block!important;flex:none;
+ width:auto!important;height:auto!important;background:none!important;color:inherit!important;
+ -webkit-text-fill-color:inherit!important;opacity:1!important;transform:none!important;
+ font-size:18px!important;font-weight:600;line-height:1!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add::after,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save::after{content:none!important;opacity:0!important}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:active:not(:disabled),
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:active:not(:disabled){
+ background:#064f3e!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+ border-color:#043e30!important;box-shadow:inset 0 2px 6px rgba(0,0,0,.22)!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:focus-visible,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:focus-visible{
+ outline:2px solid #137b60!important;outline-offset:2px!important;
+}
+html body #smart-health-root #smart-health-socks5-add#smart-health-socks5-add:disabled,
+html body #smart-health-root #smart-health-socks5-save#smart-health-socks5-save:disabled{
+ box-shadow:none!important;cursor:not-allowed!important;
+}
+/* Reuse the panel's custom picker, not the operating system's menu. */
+html body #smart-health-root .smart-health-socks5-choice.swift-picker{min-width:0;max-width:100%;}
+html body #smart-health-root .smart-health-socks5-choice .swift-picker-selection{
+ height:36px!important;min-height:36px!important;box-sizing:border-box;
+ padding-left:10px!important;padding-right:30px!important;border-radius:8px!important;
+ background:var(--sh-field)!important;color:var(--sh-ink)!important;
+ border:1px solid var(--sh-line)!important;
+}
+html body #smart-health-root .smart-health-socks5-choice .mui-native-select{
+ position:absolute!important;top:0!important;left:0!important;width:1px!important;
+ height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;
+ border:0!important;opacity:0!important;pointer-events:none!important;
+}
+html body #smart-health-root .smart-health-socks5-choice .mui-select-value{
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+html body #smart-health-root .smart-health-socks5-choice .mui-select-arrow{color:var(--sh-purple,#7522b7)!important;}
+html body #smart-health-root .smart-health-socks5-choice.swift-picker-open .swift-picker-selection,
+html body #smart-health-root .smart-health-socks5-choice:focus-visible .swift-picker-selection{
+ border-color:var(--sh-purple,#7522b7)!important;
+}
+html body #smart-health-root .smart-health-socks5-stepper{
+ box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto 24px;min-width:0;max-width:100%;
+ height:36px;border:1px solid var(--sh-line);border-radius:8px;overflow:hidden;background:var(--sh-field);
+}
+html body #smart-health-root .smart-health-socks5-stepper:focus-within{
+ border-color:var(--sh-purple,#7522b7);box-shadow:0 0 0 1px var(--sh-purple,#7522b7);
+}
+html body #smart-health-root .smart-health-socks5-stepper input[type=number]{
+ appearance:textfield!important;-moz-appearance:textfield!important;
+ border:0!important;border-radius:0!important;box-shadow:none!important;outline:none!important;
+ background:transparent!important;color:var(--sh-ink)!important;-webkit-text-fill-color:var(--sh-ink)!important;
+ height:100%!important;min-height:0!important;min-width:0!important;padding:0 0 0 8px!important;font-size:13px!important;font-variant-numeric:tabular-nums;
+}
+html body #smart-health-root .smart-health-socks5-stepper input::-webkit-inner-spin-button,
+html body #smart-health-root .smart-health-socks5-stepper input::-webkit-outer-spin-button{
+ -webkit-appearance:none!important;margin:0!important;
+}
+html body #smart-health-root .smart-health-socks5-arrows{
+ display:grid;grid-template-rows:1fr 1fr;height:100%;border-left:1px solid var(--sh-line);
+}
+html body #smart-health-root .smart-health-socks5-arrows button{
+ display:flex!important;align-items:center;justify-content:center;box-sizing:border-box;
+ width:100%!important;min-width:0!important;height:100%!important;min-height:0!important;
+ padding:0!important;border:0!important;border-radius:0!important;background:var(--sh-purple-bg,#f3f0f8)!important;
+ color:var(--sh-purple,#54228d)!important;opacity:1!important;filter:none!important;box-shadow:none!important;
+}
+html body #smart-health-root .smart-health-socks5-arrows button:first-child{border-bottom:1px solid var(--sh-line)!important;}
+html body #smart-health-root .smart-health-socks5-arrows button:hover:not(:disabled){background:var(--sh-purple-hover,#e5d9f4)!important;}
+html body #smart-health-root .smart-health-socks5-arrows button:active:not(:disabled){background:var(--sh-purple-line,#cdb4e7)!important;}
+html body #smart-health-root .smart-health-socks5-arrows button:disabled{opacity:.55!important;cursor:not-allowed;}
+html body #smart-health-root .smart-health-socks5-arrows button:focus-visible{outline:2px solid currentColor!important;outline-offset:-2px;}
+html body #smart-health-root .smart-health-socks5-arrows button::before,
+html body #smart-health-root .smart-health-socks5-arrows button::after{content:none!important;}
+html body #smart-health-root .smart-health-socks5-arrows button svg{width:14px;height:14px;flex:none;}
+
+html body #smart-health-root .smart-health-socks5-unit{
+ align-self:center;white-space:nowrap;color:var(--sh-muted)!important;
+ font-size:12px;font-weight:400;line-height:1;padding-right:9px;pointer-events:none;
+}

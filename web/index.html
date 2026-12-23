@@ -1047,6 +1047,7 @@
         <button data-view="dashboard" class="active"><span class="nav-icon"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-dashboard"></use></svg></span><span data-i18n="nav.overview">Обзор</span></button>
         <button data-view="inbounds"><span class="nav-icon"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-user"></use></svg></span><span data-i18n="nav.inbounds">Входящие</span></button>
         <button data-view="mihomo"><span class="nav-icon"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-tool"></use></svg></span><span data-i18n="nav.mihomoSettings">Настройки Mihomo</span></button>
+        <button data-view="tproxy"><span class="nav-icon"><svg viewBox="0 0 24 24" class="sf-symbol" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="8" height="8" rx="2"/><path d="M12 3v5m0 8v5M3 12h5m8 0h5"/><path d="m10 10 4 4m0-4-4 4"/></svg></span><span id="tproxy-nav-label">Настройки TProxy</span></button>
         <button data-view="settings"><span class="nav-icon"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-setting"></use></svg></span><span data-i18n="nav.panelSettings">Настройки панели</span></button>
         <button id="sidebar-logout"><span class="nav-icon"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-logout"></use></svg></span><span data-i18n="nav.logOut">Выйти</span></button>
       </nav>
@@ -1190,6 +1191,30 @@
   </div>
 </div></div></div><div hidden><button id="test-config"></button><button id="generate-config"></button><button id="copy-config"></button><textarea id="raw-config"></textarea></div></section>
         <section class="view" id="view-logs"><div class="page-head"><div><div class="eyebrow">Runtime Logs</div><h1>运行日志</h1><p class="subtitle">Mihomo stdout/stderr 和面板操作记录。</p></div><button class="outline-btn" id="clear-log-view">刷新日志</button></div><div class="log-box" id="logs-box">暂无日志</div></section>
+        <section class="view" id="view-tproxy">
+          <div class="mihomo-settings-page">
+            <div class="mihomo-actionbar settings-actionbar">
+              <div class="settings-buttons">
+                <button type="button" class="primary-btn" id="tproxy-apply" disabled>Включить / применить</button>
+                <button type="button" class="danger-btn" id="tproxy-disable" disabled>Отключить</button>
+                <button type="button" class="outline-btn" id="tproxy-refresh">Обновить</button>
+              </div>
+              <div class="mihomo-warning" id="tproxy-status" role="status" aria-live="polite">TProxy</div>
+            </div>
+            <div class="mihomo-card">
+              <details class="setting-section" open><summary id="tproxy-title">Прозрачный прокси</summary>
+                <div class="setting-section-body">
+                  <div class="setting-row"><div><strong id="tproxy-iface-label">Сетевой интерфейс</strong><p id="tproxy-iface-help">Только выделенная локальная сеть. Системный трафик и VPN хоста не перехватываются.</p></div><div class="setting-control"><select id="tproxy-network" aria-labelledby="tproxy-iface-label"><option value="">—</option></select></div></div>
+                  <div class="setting-row"><div><strong id="tproxy-port-label">Порт TProxy</strong><p id="tproxy-port-help">Внутренний порт Mihomo, не публикуется в сеть.</p></div><div class="setting-control"><input id="tproxy-port" value="17893" readonly></div></div>
+                  <div class="setting-row"><div><strong id="tproxy-scope-label">Клиенты</strong><p id="tproxy-scope-help">Все устройства или только выбранные MAC-адреса.</p></div><div class="setting-control"><select id="tproxy-scope" aria-labelledby="tproxy-scope-label"><option value="all">Все клиенты</option><option value="selected">Выбранные клиенты</option></select></div></div>
+                  <div id="tproxy-clients" style="padding:0 12px 12px;display:grid;gap:8px"></div>
+                  <div class="setting-row"><div><strong id="tproxy-policy-label">Политика маршрутизации</strong><p id="tproxy-policy-help">Используются действующие правила и балансировщики Mihomo. Локальная сеть и Tailscale исключены из перехвата.</p></div></div>
+                  <div class="setting-row"><div><strong id="tproxy-limit-label">DNS и IPv6</strong><p id="tproxy-limit-help">Внешние IPv4 TCP/UDP-запросы перехватываются; локальный DNS не изменяется. IPv6 и прочий внешний непроксируемый трафик выбранных клиентов блокируются.</p></div></div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
         <section class="view" id="view-settings"><div class="mihomo-settings-page">
           <div class="mihomo-actionbar settings-actionbar"><div class="settings-buttons"><button class="primary-btn" id="save-settings" disabled>Save</button><button class="danger-btn" id="restart-panel">Restart Panel</button></div><div class="mihomo-warning">Every change made here needs to be saved. Please restart the panel to apply changes.</div></div>
           <div class="mihomo-card"><div class="settings-tabbar" id="settings-tabbar"><button type="button" class="active" data-settings-tab="general"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-setting"></use></svg>General</button><button type="button" data-settings-tab="authentication"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-safety"></use></svg>Authentication</button><span class="ink-bar" id="settings-ink"></span></div>
@@ -1278,7 +1303,7 @@
   <script>
     const $ = (s, root=document) => root.querySelector(s); const $$ = (s, root=document) => [...root.querySelectorAll(s)];
     const app = { state:null, currentView:'dashboard', editing:null, refreshing:false, lastRefreshError:'', ipVisible:false, inboundStatus:'all', inboundSearchEnabled:true, expandedInbounds:new Set(), inboundAutoTimer:null, draftInboundClients:[], inboundPage:1, settingsDirty:false, remarkTokens:['i','e'] };
-    const labels = { dashboard:'crumb.dashboard', inbounds:'crumb.inbounds', subtemplates:'crumb.subTemplates', mihomo:'crumb.mihomo', connections:'crumb.connections', logs:'crumb.logs', settings:'crumb.settings' };
+    const labels = { dashboard:'crumb.dashboard', inbounds:'crumb.inbounds', subtemplates:'crumb.subTemplates', mihomo:'crumb.mihomo', tproxy:'Настройки TProxy', connections:'crumb.connections', logs:'crumb.logs', settings:'crumb.settings' };
     const ANYTLS_DEFAULT_PADDING = 'stop=8\n0=30-30\n1=100-400\n2=400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000\n3=9-9,500-1000\n4=500-1000\n5=500-1000\n6=500-1000\n7=500-1000';
     const HYSTERIA2_REALM_DEFAULT_PATTERN = '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$';
     const TLSMIRROR_RECOMMENDED_CIPHERSUITES = '156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,49195,49196,49197,49198,49199,49200,49201,49202,49290,49291,49293,49316,49317,49318,49319,49320,49321,49322,49323,49324,49325,49326,49327,52392,52393,52394,52395,52396,52397,52398';
@@ -1307,7 +1332,7 @@
       if(!r.ok||d==null||d.ok===false){const error=new Error(d?.message||muiT('msg.requestFailed'));error.status=r.status;throw error;}
       return d.data ?? d;
     }
-    function setView(name) { app.currentView=name; $$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name)); $$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name)); $('#crumb').textContent=muiT(labels[name]); syncInkBars(); setDrawerOpen(false); if(name==='config') loadRaw(); if(name==='logs') renderLogs(); if(name==='connections') renderConnections(); if(name==='subtemplates') window.MUISubTemplates?.load(); }
+    function setView(name) { app.currentView=name; $$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name)); $$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name)); $('#crumb').textContent=name==='tproxy'?(window.muiGetAppliedLang?.()==='ru'?'Настройки TProxy':'TProxy Settings'):muiT(labels[name]); syncInkBars(); setDrawerOpen(false); if(name==='config') loadRaw(); if(name==='logs') renderLogs(); if(name==='connections') renderConnections(); if(name==='subtemplates') window.MUISubTemplates?.load(); if(name==='tproxy') window.MUITProxy?.load(); }
     function coreRunning(){return !!app.state?.running;}
     /* Apple SwiftUI 环形仪表盘 (Gauge)：120px 圆、6px 描边、285 度弧（gapDegree 75 / gapPosition bottom），优雅展示 CPU、内存与系统资源指标 */
     function setGauge(name,value,caption){const safe=Math.max(0,Math.min(100,Number(value)||0));const dial=$(`#${name}-gauge`);dial.style.setProperty('--percent',safe);dial.style.setProperty('--gauge-color',safe<80?'#008771':safe<90?'#f37b24':'#cf3c3c');const bar=dial.querySelector('.gauge-bar');if(bar){bar.style.strokeDasharray=safe>0?`${safe} 200`:'0 200';bar.style.visibility=safe>0?'visible':'hidden';}$(`#${name}-percent`).textContent=`${safe.toFixed(2)}%`;($(`#${name}-caption-text`)||$(`#${name}-caption`)).textContent=caption;}
@@ -2082,6 +2107,7 @@
   <script src="static/mihomo-balancer-servers.js?v=145"></script>
   <script src="static/mihomo-rule-lists.js"></script>
   <script src="static/mihomo-settings.js?v=142"></script>
+  <script src="static/tproxy.js?v=1"></script>
   <script src="static/smart-health.js?v=8"></script>
   <script src="static/multi-control.js"></script>
   <script src="static/inbound-sync.js"></script>
