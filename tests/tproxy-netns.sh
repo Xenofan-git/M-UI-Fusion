@@ -69,6 +69,18 @@ nsenter -t "$client" -n ip link set cl0 address 02:00:00:00:44:01
 nsenter -t "$client" -n ip link set cl0 up
 nsenter -t "$client" -n ip addr add 10.77.44.2/24 dev cl0
 nsenter -t "$client" -n ip route add default via 10.77.44.1
+if [[ "${MUI_TPROXY_ONEARM:-}" == 1 ]]; then
+ # Independent ingress with the same synthetic MAC, not part of TProxy.
+ ip link add labother type veth peer name clother
+ ip link set clother netns "$client"
+ ip addr add 10.78.44.1/24 dev labother; ip link set labother up
+ nsenter -t "$client" -n ip link set clother address 02:00:00:00:44:01
+ nsenter -t "$client" -n ip addr add 10.78.44.2/24 dev clother
+ nsenter -t "$client" -n ip link set clother up
+ nsenter -t "$client" -n ip route add default via 10.78.44.1 dev clother table 78
+ nsenter -t "$client" -n ip rule add from 10.78.44.2 table 78
+ nsenter -t "$origin" -n ip route add 10.78.44.0/24 via 10.77.44.1
+fi
 nsenter -t "$origin" -n ip link set lo up
 nft add table inet lab_neighbor
 nsenter -t "$origin" -n python3 -u - <<'PY' &

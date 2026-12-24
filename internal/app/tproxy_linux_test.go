@@ -204,6 +204,21 @@ print("ready",flush=True);time.sleep(15)
 
   httpProbe("unknown.example","test-russia",tproxyClientListenerName(macA))
   probe("tcp",true);probe("udp",true)
+  // An identical Ethernet source on a different ingress must not increment
+  // the individual capture counter; verify actual switched traffic.
+  captureLine:=func()string{
+   out,e:=tproxyCmd("","nft","list","chain","inet",tproxyTable,"intercept");if e!=nil{t.Fatal(e)}
+   for _,line:=range strings.Split(string(out),"\n"){if strings.Contains(line,macA)&&strings.Contains(line,"tproxy"){return line}}
+   t.Fatal("missing individual capture rule");return ""
+  }
+  before:=captureLine()
+  offIngress:=`import socket
+for typ in (socket.SOCK_STREAM,socket.SOCK_DGRAM):
+ s=socket.socket(socket.AF_INET,typ);s.settimeout(3);s.bind(("10.78.44.2",0));s.connect(("198.18.44.2",18080));s.sendall(b"other-ingress");assert s.recv(1024)==b"other-ingress";s.close()
+`
+  if out,e:=tproxyCmd("","nsenter","-t",client,"-n","python3","-c",offIngress);e!=nil{t.Fatalf("off-ingress probe: %s %v",out,e)}
+  if after:=captureLine();after!=before{t.Fatal("MAC rule intercepted wrong ingress")}
+
   switchClient:=func(mac,ip string){
    cmds:=[][]string{{"ip","link","set","cl0","down"},{"ip","link","set","cl0","address",mac},{"ip","addr","flush","dev","cl0"},{"ip","addr","add",ip+"/24","dev","cl0"},{"ip","link","set","cl0","up"},{"ip","route","replace","default","via","10.77.44.1"}}
    for _,args:=range cmds{if out,e:=tproxyCmd("","nsenter",append([]string{"-t",client,"-n"},args...)...);e!=nil{t.Fatalf("client change %v: %s %v",args,out,e)}}
@@ -251,14 +266,20 @@ print("ready",flush=True);time.sleep(15)
   httpProbe("unknown.example","test-russia",tproxyClientListenerName(macA))
   t.Log("automatic master and category selection failover and failback verified")
   t.Log("real dedicated outbound selection and implicit mapping preservation verified")
-  // Remove one route, then all routes, and verify no stale nft rules or listeners.
+  // Explicit disable must preserve profiles and remove listeners while core runs.
+  next=c;next.Enabled=false
+  if err:=m.applyTProxy(next);err!=nil{t.Fatal("disable MAC policy",err)}
+  if len(m.tproxySnapshot().IndividualRoutes)!=2{t.Fatal("disabled policy lost MAC settings")}
+  sockets,e:=tproxyCmd("","ss","-H","-lntu");if e!=nil||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macA)))||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macB))){t.Fatal("disabled MAC listeners remain")}
+  if err:=m.applyTProxy(c);err!=nil{t.Fatal("restore MAC policy",err)}
+  // Remove all routes and verify no stale nft rules or listeners.
   next=c;next.IndividualRoutes=[]TProxyIndividualRoute{}
   if err:=m.applyTProxy(next);err!=nil{t.Fatal("remove individual routes",err)}
   c=m.tproxySnapshot()
   if len(c.IndividualRoutes)!=0{t.Fatal("routes not removed")}
   httpProbe("unknown.example","test-exit",tproxyListenerName)
   out,e:=tproxyCmd("","nft","list","chain","inet",tproxyTable,"intercept");if e!=nil||strings.Contains(string(out),macA)||strings.Contains(string(out),macB){t.Fatal("stale MAC capture")}
-  sockets,e:=tproxyCmd("","ss","-H","-lntu");if e!=nil||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macA)))||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macB))){t.Fatal("stale MAC listeners")}
+  sockets,e=tproxyCmd("","ss","-H","-lntu");if e!=nil||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macA)))||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macB))){t.Fatal("stale MAC listeners")}
 
  }
  if err := m.stopCore(); err != nil {
