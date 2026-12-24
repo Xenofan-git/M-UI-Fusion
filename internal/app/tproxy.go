@@ -216,6 +216,14 @@ func validateTProxyPolicy(c TProxySettings, items []MihomoOutbound, rules ...[]M
    if i<0 || primary=="" || items[i].Kind!="group" || items[i].Type!="fallback" || len(items[i].Proxies)<2 || items[i].Proxies[0]!=primary {
     return fmt.Errorf("TProxy automatic WAN option %q must be a fallback group preferring its matching manual interface outbound",o.Outbound)
    }
+   for key:=range ruleKeys {
+    expected:=map[string]bool{}
+    for _,member:=range items[i].Proxies {
+     v:=manualOptions[member].RuleTargets[key];if v==""{v=key}
+     expected[v]=true
+    }
+    if len(expected)>1 && o.RuleTargets[key]==""{return fmt.Errorf("automatic WAN mode %q requires a synchronized override for %q",o.Outbound,key)}
+   }
    for key,target:=range o.RuleTargets {
     selector,ok:=byName[target]
     if !ok || selector.Kind!="group" || selector.Type!="select" {return fmt.Errorf("automatic override %q must be a select group",target)}
@@ -470,6 +478,10 @@ func (m *CoreManager) syncTProxyWAN(c TProxySettings) error {
  if manual.Outbound=="" {return fmt.Errorf("automatic WAN has no mapped selection")}
  for key,selector:=range o.RuleTargets {
   desired:=manual.RuleTargets[key];if desired==""{desired=key}
+  if desired=="DIRECT" {
+   m.mu.Lock();basics:=effectiveMihomoBasics(m.state);m.mu.Unlock()
+   if basics.DirectIPVersion!="" && basics.DirectIPVersion!="dual"{desired=basicsDirectName}
+  }
   raw,e:=m.coreGet("/proxies/"+url.PathEscape(selector));if e!=nil{return e}
   group,ok:=raw.(map[string]any);if !ok{return fmt.Errorf("invalid automatic WAN rule response")}
   if group["now"]==desired{continue}
