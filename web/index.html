@@ -1210,6 +1210,10 @@
                   <div class="setting-row"><div><strong id="tproxy-port-label">Порт TProxy</strong><p id="tproxy-port-help">Внутренний порт Mihomo, не публикуется в сеть.</p></div><div class="setting-control"><input id="tproxy-port" value="17893" readonly></div></div>
                   <div class="setting-row"><div><strong id="tproxy-scope-label">Клиенты</strong><p id="tproxy-scope-help">Все устройства или только выбранные MAC-адреса.</p></div><div class="setting-control"><select id="tproxy-scope" aria-labelledby="tproxy-scope-label"><option value="all">Все клиенты</option><option value="selected">Выбранные клиенты</option></select></div></div>
                   <div id="tproxy-clients" style="padding:0 12px 12px;display:grid;gap:8px"></div>
+                  <div class="setting-row"><div><strong id="tproxy-individual-label">Индивидуальный маршрут</strong><p id="tproxy-individual-help">Назначьте исходящее подключение клиенту по MAC-адресу. Имя необязательно.</p></div><div class="setting-control"><button type="button" class="outline-btn" id="tproxy-individual-add">Добавить клиента</button></div></div>
+                  <div id="tproxy-individual-mode" class="subtitle" style="padding:0 12px"></div>
+                  <div id="tproxy-individual-list" style="padding:0 12px 12px;display:grid;gap:8px"></div>
+                  <datalist id="tproxy-individual-macs"></datalist>
                   <div class="setting-row"><div><strong id="tproxy-policy-label">Политика маршрутизации</strong><p id="tproxy-policy-help">Используются действующие правила и балансировщики Mihomo. Локальная сеть и Tailscale исключены из перехвата.</p></div></div>
                   <div class="setting-row"><div><strong id="tproxy-limit-label">DNS и IPv6</strong><p id="tproxy-limit-help">Внешние IPv4 TCP/UDP-запросы перехватываются; локальный DNS не изменяется. IPv6 и прочий внешний непроксируемый трафик выбранных клиентов блокируются.</p></div></div>
                 </div>
@@ -2109,7 +2113,7 @@
   <script src="static/mihomo-balancer-servers.js?v=145"></script>
   <script src="static/mihomo-rule-lists.js"></script>
   <script src="static/mihomo-settings.js?v=142"></script>
-  <script src="static/tproxy.js?v=3"></script>
+  <script src="static/tproxy.js?v=4"></script>
   <script src="static/smart-health.js?v=8"></script>
   <script src="static/multi-control.js"></script>
   <script src="static/inbound-sync.js"></script>

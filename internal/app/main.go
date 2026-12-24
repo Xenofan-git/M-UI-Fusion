@@ -2867,6 +2867,24 @@ func renderStateConfig(state State) ([]byte, error) {
 			return nil, fmt.Errorf("reserved TProxy port conflicts with %s", reserved)
 		}
 		listener := map[string]any{"name": tproxyListenerName, "type": "tproxy", "listen": "127.0.0.1", "port": tproxyPort, "udp": true}
+  if len(activeTProxyClientRoutes(tproxy))>0{
+   if state.Settings.Mode!="rule"{return nil,fmt.Errorf("individual TProxy routes require rule mode")}
+   option:=selectedTProxyWAN(tproxy)
+   directName:="DIRECT";if basics.DirectIPVersion!="dual"{directName=basicsDirectName}
+   groups,e:=tproxyClientGroups(tproxy,outbounds,directName);if e!=nil{return nil,e}
+   if len(groups)>0{config["proxy-groups"]=append(proxyGroups,groups...)}
+   for _,r:=range activeTProxyClientRoutes(tproxy){
+    target:=r.Outbound
+    if option.Mode=="auto-primary"{target=tproxyClientSelectorName(target)}
+    if target=="DIRECT"{target=directName}
+    port:=tproxyClientPort(r.MAC);name:=tproxyClientListenerName(r.MAC)
+    if rendered[name]{return nil,fmt.Errorf("reserved individual TProxy listener name already in use")}
+    for _,existing:=range listeners{if fmt.Sprint(existing["port"])==fmt.Sprint(port){return nil,fmt.Errorf("reserved individual TProxy listener port conflicts")}}
+    if reserved:=reservedPanelPortConflict(state.Settings,"127.0.0.1",port);reserved!=""{return nil,fmt.Errorf("individual TProxy listener port conflicts with %s",reserved)}
+    rendered[name]=true
+    listeners=append(listeners,map[string]any{"name":name,"type":"tproxy","listen":"127.0.0.1","port":port,"udp":true,"proxy":target})
+   }
+  }
   if mappedTProxy {
    option:=selectedTProxyWAN(tproxy)
    scoped:=[]string{}

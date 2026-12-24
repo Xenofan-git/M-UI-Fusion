@@ -8,7 +8,7 @@ func tproxySupported() error                     { return fmt.Errorf("TProxy hos
 func tproxyNetworks() ([]tproxyNetwork, []tproxyNetwork, error) { return nil, nil, tproxySupported() }
 func tproxyClients(string) []tproxyClient        { return nil }
 func tproxyValidateNetwork(TProxySettings) error { return tproxySupported() }
-func tproxyListenerReady(int) bool               { return false }
+func tproxyListenerReady(int, ...int) bool               { return false }
 func tproxyPreflight(TProxySettings) error       { return tproxySupported() }
 func tproxyActivate(TProxySettings) error        { return tproxySupported() }
 func tproxyVerifyHost(TProxySettings) error      { return tproxySupported() }

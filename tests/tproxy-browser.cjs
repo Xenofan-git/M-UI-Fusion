@@ -22,7 +22,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  window.api=async(path,opts)=>{
    if(opts?.body){window.cfg=JSON.parse(opts.body);requests.push(window.cfg);}
    const cfg=window.cfg;
-   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],outbounds:["Beeline","MTS","Auto","subscription-server-001","subscription-server-002"],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
+   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],outbounds:["Beeline","MTS","Auto","subscription-server-001","subscription-server-002"],clientOutbounds:["DIRECT","Beeline","MTS","Auto"],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
  };
  `});
  await page.addScriptTag({content:fs.readFileSync('web/tproxy.js','utf8')});
@@ -44,7 +44,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert.equal(await page.locator("#tproxy-outbound-label").textContent(),"Выходящий сетевой интерфейс");
  assert.match(await page.locator('#tproxy-outbound option').textContent(),/WAN не настроен/);
  const mapping=[
-  {interface:'eth0',mode:'manual',outbound:'Manual A'},
+  {interface:'eth0',mode:'manual',outbound:'Manual A',localClientRoutes:true},
   {interface:'eth1',mode:'manual',outbound:'Manual B'},
   {interface:'eth0',mode:'auto-primary',outbound:'Auto A'},
   {interface:'eth1',mode:'auto-primary',outbound:'Auto B'},
@@ -64,7 +64,23 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert.deepEqual(await page.locator('#tproxy-outbound option').allTextContents(),['Only eth0','Only eth1','Automatic (eth0 preferred)','Automatic (eth1 preferred)']);
  await page.locator('#tproxy-disable').click();
  assert.deepEqual((await page.evaluate(()=>requests[3])).wanOptions,mapping);
- await page.close();console.log('PASS TProxy settings, selection, enable/disable '+width);
+ await page.locator("#tproxy-outbound").selectOption("Manual B");
+ assert.match(await page.locator("#tproxy-individual-mode").textContent(),/do not apply/);
+ await page.locator("#tproxy-outbound").selectOption("Manual A");
+ await page.locator("#tproxy-individual-add").click();
+ assert(await page.locator("#tproxy-apply").isDisabled());
+ const row=page.locator("#tproxy-individual-list .setting-row").first();
+ await row.locator("input").nth(0).fill("02:12:34:56:78:90");
+ await row.locator("input").nth(1).fill("Test Phone");
+ await row.locator("select").selectOption("DIRECT");
+ await page.locator("#tproxy-apply").click();
+ assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[{mac:"02:12:34:56:78:90",name:"Test Phone",outbound:"DIRECT"}]);
+ await page.evaluate(()=>MUITProxy.load());
+ assert.equal(await row.locator("input").nth(1).inputValue(),"Test Phone");
+ await row.locator("button").click();
+ await page.locator("#tproxy-apply").click();
+ assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[]);
+ await page.close();console.log('PASS TProxy settings, MAC individual assignment, persistence, deletion and enable/disable '+width);
  }
  // A real HTTP-shaped request using the exact production panelBase/panelURL/api
  // functions, with the view opened before the delayed module arrives.

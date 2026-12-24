@@ -65,6 +65,7 @@ else
  nsenter -t "$origin" -n ip route add default via 198.18.44.1
 fi
 nsenter -t "$client" -n ip link set lo up
+nsenter -t "$client" -n ip link set cl0 address 02:00:00:00:44:01
 nsenter -t "$client" -n ip link set cl0 up
 nsenter -t "$client" -n ip addr add 10.77.44.2/24 dev cl0
 nsenter -t "$client" -n ip route add default via 10.77.44.1

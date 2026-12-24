@@ -136,28 +136,19 @@ func tproxyClients(iface string) []tproxyClient {
 	return list
 }
 
-func tproxyListenerReady(pid int) bool {
-	if pid < 1 {
-		return false
-	}
-	out, err := tproxyCmd("", "ss", "-H", "-lntu", "-p")
-	if err != nil {
-		return false
-	}
-	tcp, udp := false, false
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 5 || fields[4] != "127.0.0.1:"+strconv.Itoa(tproxyPort) || !strings.Contains(line, "pid="+strconv.Itoa(pid)+",") {
-			continue
-		}
-		if fields[0] == "tcp" {
-			tcp = true
-		}
-		if fields[0] == "udp" {
-			udp = true
-		}
-	}
-	return tcp && udp
+func tproxyListenerReady(pid int, ports ...int) bool {
+ if pid < 1 {return false}
+ if len(ports)==0{ports=[]int{tproxyPort}}
+ out,err:=tproxyCmd("","ss","-H","-lntu","-p");if err!=nil{return false}
+ sockets:=map[string]map[string]bool{}
+ for _,line:=range strings.Split(string(out),"\n"){
+  fields:=strings.Fields(line)
+  if len(fields)<5||!strings.Contains(line,"pid="+strconv.Itoa(pid)+","){continue}
+  if sockets[fields[4]]==nil{sockets[fields[4]]=map[string]bool{}}
+  sockets[fields[4]][fields[0]]=true
+ }
+ for _,port:=range ports{got:=sockets["127.0.0.1:"+strconv.Itoa(port)];if !got["tcp"]||!got["udp"]{return false}}
+ return true
 }
 
 type tproxyHostState struct {
@@ -285,7 +276,11 @@ func tproxyRules(c TProxySettings, replace bool) string {
 	ipv4scope := scope + " ip saddr " + c.Subnet
 	if c.OneArm { ipv4scope += " ip saddr != " + c.Gateway }
 	fmt.Fprintf(&b, " chain preroute { type filter hook prerouting priority mangle; policy accept;\n  %s jump intercept\n }\n", ipv4scope)
-	fmt.Fprintf(&b, " chain intercept {\n  fib daddr type local return\n  ip daddr @local4 return\n  meta l4proto { tcp, udp } tproxy ip to 127.0.0.1:%d meta mark set meta mark | %s counter accept\n }\n", tproxyPort, tproxyMark)
+	fmt.Fprint(&b," chain intercept {\n  fib daddr type local return\n  ip daddr @local4 return\n")
+ for _,r:=range activeTProxyClientRoutes(c){
+  fmt.Fprintf(&b,"  ether saddr %s meta l4proto { tcp, udp } tproxy ip to 127.0.0.1:%d meta mark set meta mark | %s counter accept\n  ether saddr %s meta l4proto { tcp, udp } counter drop\n",r.MAC,tproxyClientPort(r.MAC),tproxyMark,r.MAC)
+ }
+ fmt.Fprintf(&b,"  meta l4proto { tcp, udp } tproxy ip to 127.0.0.1:%d meta mark set meta mark | %s counter accept\n }\n",tproxyPort,tproxyMark)
 	guard4scope := scope
 	if c.OneArm { guard4scope = scope + " ip saddr " + c.Subnet }
 	fmt.Fprintf(&b, " chain forward_guard { type filter hook forward priority -5; policy accept;\n  %s meta nfproto ipv6 counter drop\n  %s meta nfproto ipv4 jump guard4\n }\n", scope, guard4scope)
@@ -377,7 +372,13 @@ func tproxyVerifyHost(c TProxySettings) error {
 		}
 	}
 
-	return nil
+ if len(activeTProxyClientRoutes(c))>0{
+  detail,e:=tproxyCmd("","nft","list","chain","inet",tproxyTable,"intercept");if e!=nil{return e}
+  for _,r:=range activeTProxyClientRoutes(c){
+   if !strings.Contains(string(detail),"ether saddr "+r.MAC)||!strings.Contains(string(detail),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(r.MAC))){return fmt.Errorf("individual TProxy MAC rule missing")}
+  }
+ }
+ return nil
 }
 
 func tproxyDeactivate() error {

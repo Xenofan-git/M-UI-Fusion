@@ -3,7 +3,7 @@
   const el = id => document.getElementById("tproxy-" + id);
   const ru = () => (window.muiGetAppliedLang?.() || window.muiGetLang?.() || "ru") === "ru";
   const tr = (r, e) => ru() ? r : e;
-  let view = null, busy = false, loadFailed = false, chosen = new Set(), loadedNetwork = null, networkChoices = [];
+  let view = null, busy = false, loadFailed = false, chosen = new Set(), loadedNetwork = null, networkChoices = [], individualRoutes = [], hadIndividualRoutes = false;
   function labels() {
     el("nav-label").textContent=tr("Настройки TProxy","TProxy Settings");
     if(document.getElementById("view-tproxy")?.classList.contains("active")) document.getElementById("crumb").textContent=el("nav-label").textContent;
@@ -19,6 +19,9 @@
       "port-help":["Внутренний порт Mihomo, не публикуется в сеть.","Internal Mihomo port, not published to the network."],
       "scope-label":["Клиенты","Clients"],
       "scope-help":["Все устройства или только выбранные MAC-адреса.","All devices or selected MAC addresses."],
+      "individual-label":["Индивидуальный маршрут","Individual route"],
+      "individual-help":["Назначьте исходящее подключение или балансировщик клиенту по MAC-адресу. Можно указать имя. Локальные адреса и Tailscale не перехватываются.","Assign an outbound or group to a client by MAC address. An optional name identifies the client. Local addresses and Tailscale are not intercepted."],
+      "individual-add":["Добавить клиента","Add client"],
       "policy-label":["Политика маршрутизации","Routing policy"],
       "policy-help":["Используются действующие правила и балансировщики Mihomo. Локальная сеть и Tailscale исключены из перехвата.","Uses existing Mihomo rules and groups. Local and Tailscale networks are excluded."],
       "limit-label":["DNS и IPv6","DNS and IPv6"],
@@ -33,13 +36,16 @@
   function status(message) {el("status").textContent = message;}
   function actionButtons() {
     const supported = view?.supported === true && !loadFailed;
-    el("apply").disabled=busy || !supported || !el("network").value || (el("scope").value==="selected" && chosen.size===0) || ((view?.config?.wanOptions||[]).length>0 && !el("outbound").value);
+    el("apply").disabled=busy || !supported || !el("network").value || (el("scope").value==="selected" && chosen.size===0) || ((view?.config?.wanOptions||[]).length>0 && !el("outbound").value) || !individualRoutesValid();
     el("disable").disabled=busy || !supported || !view?.config?.enabled;
     el("network").disabled=busy || !supported;
     el("onearm").disabled=busy || !supported;
     el("outbound").disabled=busy || !supported;
     el("scope").disabled=busy || !supported;
     el("refresh").disabled=busy;
+    el("individual-add").disabled=busy||!supported||individualRoutes.length>=128;
+    el("individual-list").querySelectorAll("input,select,button").forEach(control=>control.disabled=busy||!supported);
+
   }
   function selection() {
     const index=el("network").value;
@@ -70,6 +76,52 @@
     const add=document.createElement("button");add.type="button";add.className="outline-btn";add.textContent=tr("Добавить","Add");add.disabled=busy;
     add.addEventListener("click",()=>{const mac=input.value.trim().toLowerCase();if(!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)||parseInt(mac.slice(0,2),16)&1||mac==="00:00:00:00:00:00"){status(tr("Некорректный MAC-адрес","Invalid MAC address"));return;}chosen.add(mac);renderClients();});
     row.append(input,add);box.append(row);actionButtons();
+  }
+  function normalizedMAC(raw){return String(raw||"").trim().toLowerCase();}
+  function individualRoutesValid(){
+    const seen=new Set();
+    const targets=view?.clientOutbounds||[];
+    return individualRoutes.every(r=>{
+      const mac=normalizedMAC(r.mac);
+      if(!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)||parseInt(mac.slice(0,2),16)&1||mac==="00:00:00:00:00:00"||seen.has(mac)||!targets.includes(r.outbound))return false;
+      seen.add(mac);return true;
+    });
+  }
+  function individualModeHelp(){
+    const mappings=view?.config?.wanOptions||[];
+    const option=mappings.find(o=>o.outbound===el("outbound").value);
+    const text=el("individual-mode");
+    if(!mappings.length){text.textContent=tr("Индивидуальный маршрут имеет приоритет над общими правилами для выбранного клиента.","An individual route takes priority over global rules for the selected client.");return;}
+    const local=mappings.filter(o=>o.mode==="manual"&&o.localClientRoutes).map(o=>o.interface).join(", ");
+    if(option?.mode==="manual"&&!option.localClientRoutes){
+      text.textContent=tr("На выбранном интерфейсе индивидуальный маршрут M-UI не применяется: трафик следует правилам внешнего шлюза. Настройка сохраняется.","Individual M-UI routes do not apply on this interface: traffic follows the external gateway policy. Settings are retained.");
+    }else if(option?.mode==="auto-primary"){
+      text.textContent=local?tr("Индивидуальные маршруты действуют на "+local+". При переключении на внешний шлюз используются его правила, а при возврате индивидуальные маршруты восстанавливаются.","Individual routes apply on "+local+". On failover to an external gateway its own rules apply; individual routes resume on return."):tr("Индивидуальные маршруты сохранены, но ни один WAN не разрешает локальную маршрутизацию клиентов.","Routes are retained, but no WAN permits local client routing.");
+    }else{text.textContent=tr("Индивидуальный маршрут имеет приоритет над общими правилами на этом интерфейсе.","An individual route takes priority over global rules on this interface.");}
+  }
+  function renderIndividualRoutes(){
+    const list=el("individual-list"),macs=el("individual-macs");list.replaceChildren();macs.replaceChildren();
+    const net=selection();
+    const clients=net&&loadedNetwork===net.interface?(view?.clients||[]):[];
+    for(const client of clients){
+      const op=document.createElement("option");op.value=client.mac;op.label=client.ip||"";macs.append(op);
+    }
+    for(let i=0;i<individualRoutes.length;i++){
+      const r=individualRoutes[i],row=document.createElement("div");
+      row.className="setting-row";row.style.display="grid";row.style.gridTemplateColumns="repeat(auto-fit,minmax(min(100%,145px),1fr))";row.style.gap="8px";
+      const mac=document.createElement("input");mac.setAttribute("list","tproxy-individual-macs");mac.setAttribute("aria-label",tr("MAC-адрес клиента","Client MAC address"));mac.placeholder="02:00:00:00:00:01";mac.value=r.mac||"";mac.autocomplete="off";mac.spellcheck=false;
+      const name=document.createElement("input");name.setAttribute("aria-label",tr("Имя клиента","Client name"));name.placeholder=tr("Имя (необязательно)","Name (optional)");name.value=r.name||"";name.maxLength=128;
+      const target=document.createElement("select");target.setAttribute("aria-label",tr("Исходящее подключение","Outbound"));
+      const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=tr("Выбрать исходящее","Select outbound");target.append(placeholder);
+      for(const value of view?.clientOutbounds||[]){const o=document.createElement("option");o.value=value;o.textContent=value;target.append(o);}
+      if(r.outbound&&!(view?.clientOutbounds||[]).includes(r.outbound)){const o=document.createElement("option");o.value=r.outbound;o.textContent=r.outbound+" ("+tr("недоступно","unavailable")+")";o.disabled=true;target.append(o);}
+      target.value=r.outbound||"";
+      const remove=document.createElement("button");remove.type="button";remove.className="outline-btn";remove.textContent=tr("Удалить","Remove");
+      mac.addEventListener("input",()=>{r.mac=mac.value;actionButtons();});name.addEventListener("input",()=>{r.name=name.value;actionButtons();});target.addEventListener("change",()=>{r.outbound=target.value;actionButtons();});
+      remove.addEventListener("click",()=>{individualRoutes.splice(i,1);hadIndividualRoutes=true;renderIndividualRoutes();});
+      row.append(mac,name,target,remove);list.append(row);
+    }
+    individualModeHelp();actionButtons();
   }
   function renderNetworkOptions(c={}) {
     networkChoices=el("onearm").checked?(view?.oneArmNetworks||[]):(view?.networks||[]);
@@ -124,10 +176,11 @@
     renderNetworkOptions(c);
     renderOutboundOptions(c.outbound||"");
     chosen=new Set(c.clients||[]);loadedNetwork=v.clientInterface||null;
+    individualRoutes=(c.individualRoutes||[]).map(r=>({...r}));hadIndividualRoutes=Array.isArray(c.individualRoutes);
     el("scope").value=chosen.size?"selected":"all";
     el("port").value=String(v.port||17893);
     status(!v.supported?tr("Недоступно","Unavailable")+": "+(v.reason||""):v.active?tr("Активен — правила подтверждены","Active — rules verified"):c.enabled?tr("Включён, но не готов","Enabled, not ready")+(v.reason?": "+v.reason:""):tr("Выключен","Disabled"));
-    renderClients();actionButtons();
+    renderClients();renderIndividualRoutes();actionButtons();
   }
   async function fetchAPI(opts, query="") {
     // api() is the panel's authenticated, base-path-aware API.
@@ -150,11 +203,12 @@
   async function change(enabled) {
     if(busy||loadFailed||!view?.supported)return;
     const n=selection();const c=view.config||{};
-    if(enabled && (!n||(el("scope").value==="selected" && !chosen.size)||((c.wanOptions||[]).length && !el("outbound").value)))return;
+    if(enabled && (!n||(el("scope").value==="selected" && !chosen.size)||((c.wanOptions||[]).length && !el("outbound").value)||!individualRoutesValid()))return;
     const input={enabled,interface:n?.interface||c.interface||"",subnet:n?.subnet||c.subnet||"",clients:el("scope").value==="selected"?Array.from(chosen):[]};
     if(el("onearm").checked||(!enabled&&c.oneArm)){input.oneArm=true; input.gateway=n?.gateway||c.gateway||"";}
     if(el("outbound").value)input.outbound=el("outbound").value;
     if(Array.isArray(c.wanOptions))input.wanOptions=c.wanOptions;
+    if(hadIndividualRoutes||individualRoutes.length)input.individualRoutes=enabled?individualRoutes.map(r=>({mac:normalizedMAC(r.mac),name:String(r.name||"").trim(),outbound:r.outbound})):c.individualRoutes||[];
     if(enabled&&input.oneArm&&!await muiConfirm(tr("Один кабель LAN/WAN: подтвердите, что клиенты используют IP M-UI как шлюз, а ICMP redirect отключён. Трафик самого модема не перехватывается.","Single-cable mode: confirm clients use the M-UI host as gateway and ICMP redirects are disabled. The modem’s own traffic is not intercepted.")))return;
     if(!await muiConfirm(enabled?tr("Применить TProxy к выбранной локальной сети? При первом включении Mihomo кратковременно перезапустится. При отказе прокси внешний трафик выбранных клиентов блокируется.","Apply TProxy to this LAN? Mihomo restarts briefly on first activation. If the proxy fails, the selected clients' external traffic is blocked."):tr("Отключить TProxy? Клиенты снова будут использовать обычный шлюз.","Disable TProxy? Clients will use the ordinary gateway again.")))return;
     busy=true;actionButtons();
@@ -163,19 +217,20 @@
     finally{busy=false;actionButtons();}
   }
   el("apply").onclick=()=>change(true);el("disable").onclick=()=>change(false);el("refresh").onclick=load;
+  el("individual-add").onclick=()=>{if(busy||loadFailed||!view?.supported)return;individualRoutes.push({mac:"",name:"",outbound:""});hadIndividualRoutes=true;renderIndividualRoutes();};
   el("network").onchange=async()=>{
-    chosen.clear();renderClients();const n=selection();if(!n)return;
+    chosen.clear();renderClients();renderIndividualRoutes();const n=selection();if(!n)return;
     try {
       const v=await fetchAPI({}, "?interface="+encodeURIComponent(n.interface));
-      if(selection()?.interface===n.interface){view.clients=v.clients||[];loadedNetwork=v.clientInterface||null;renderClients();}
+      if(selection()?.interface===n.interface){view.clients=v.clients||[];loadedNetwork=v.clientInterface||null;renderClients();renderIndividualRoutes();}
     } catch(e){status(e.message);}
   };
-  el("onearm").onchange=()=>{chosen.clear();loadedNetwork=null;renderNetworkOptions();renderOutboundOptions(view?.config?.outbound||"");renderClients();};
-  el("outbound").onchange=actionButtons;
+  el("onearm").onchange=()=>{chosen.clear();loadedNetwork=null;renderNetworkOptions();renderOutboundOptions(view?.config?.outbound||"");renderClients();renderIndividualRoutes();};
+  el("outbound").onchange=()=>{individualModeHelp();actionButtons();};
   el("scope").onchange=renderClients;
   window.addEventListener("mui-langchange",()=>{
     const selected=el("outbound").value;labels();
-    if(view){renderOutboundOptions(selected);renderClients();}
+    if(view){renderOutboundOptions(selected);renderClients();renderIndividualRoutes();}
     else if(!busy&&!loadFailed){status(tr("Откройте вкладку или нажмите «Обновить» для загрузки настроек.","Open this tab or click Refresh to load settings."));actionButtons();}
   });
   window.MUITProxy={load};

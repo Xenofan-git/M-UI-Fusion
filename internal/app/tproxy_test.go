@@ -171,3 +171,39 @@ func TestTProxyWANOptions(t *testing.T) {
   if err:=validateTProxyPolicy(c,altered,s.RoutingRules);err==nil{t.Errorf("accepted invalid automatic mode: %+v",bad)}
  }
 }
+
+
+func TestTProxyIndividualMACRoutes(t *testing.T){
+ c:=TProxySettings{Enabled:true,Interface:"eth0",Subnet:"192.168.1.0/24",OneArm:true,Gateway:"192.168.1.1",Outbound:"auto",WANOptions:[]TProxyWANOption{
+  {Interface:"eth0",Mode:"manual",Outbound:"local",LocalClientRoutes:true},
+  {Interface:"eth1",Mode:"manual",Outbound:"remote"},
+  {Interface:"eth0",Mode:"auto-primary",Outbound:"auto"},
+ },IndividualRoutes:[]TProxyIndividualRoute{{MAC:"02:00:00:00:aa:01",Name:"Phone",Outbound:"DIRECT"},{MAC:"02:00:00:00:aa:02",Name:"PC",Outbound:"chosen"}}}
+ items:=[]MihomoOutbound{
+  {Name:"local",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1085,UDP:true},
+  {Name:"remote",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1088,UDP:true},
+  {Name:"chosen",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1100,UDP:true},
+  {Name:"auto",Kind:"group",Type:"fallback",Proxies:[]string{"local","remote"}},
+  {Name:"wrong",Kind:"group",Type:"select",Proxies:[]string{"chosen","remote"}},
+ }
+ s:=defaultState();s.Outbounds=items;s.TProxy=&c
+ s.Inbounds=[]Inbound{{Name:"Tailscale",Type:"http",Enabled:true,Listen:"127.0.0.1",Port:2091,Proxy:"local"}}
+ s.RoutingRules=[]MihomoRoutingRule{{Type:"MATCH",Target:"REJECT"}}
+ data,err:=renderStateConfig(s);if err!=nil{t.Fatal(err)}
+ for _,r:=range c.IndividualRoutes{
+  if !strings.Contains(string(data),tproxyClientListenerName(r.MAC))||!strings.Contains(string(data),tproxyClientSelectorName(r.Outbound)){t.Fatal("missing dedicated MAC listener or automatic selector")}
+ }
+ blacklist:=[]string{"remote","auto","wrong","REJECT","missing"}
+ for _,target:=range blacklist{bad:=c;bad.IndividualRoutes=[]TProxyIndividualRoute{{MAC:"02:00:00:00:aa:01",Outbound:target}};if err:=validateTProxyPolicy(bad,items);err==nil{t.Errorf("accepted target %q",target)}}
+ for _,mac:=range []string{"ff:ff:ff:ff:ff:ff","00:00:00:00:00:00","02:00:00:00:aa:02",";flush ruleset"}{bad:=c;bad.IndividualRoutes=append([]TProxyIndividualRoute(nil),c.IndividualRoutes...);bad.IndividualRoutes[0].MAC=mac;if _,err:=normalizeTProxySettings(bad);err==nil{t.Errorf("accepted MAC %q",mac)}}
+ raw,e:=json.Marshal(c);if e!=nil{t.Fatal(e)};var restored TProxySettings;if e=json.Unmarshal(raw,&restored);e!=nil||len(restored.IndividualRoutes)!=2||restored.IndividualRoutes[0].Name!="Phone"{t.Fatal("persistent MAC routes")}
+ inherited:=tproxyInheritWANOptions(TProxySettings{},restored);inherited.IndividualRoutes[0].Name="Changed";if restored.IndividualRoutes[0].Name!="Phone"{t.Fatal("aliased MAC route")}
+ cleared:=tproxyInheritWANOptions(TProxySettings{IndividualRoutes:[]TProxyIndividualRoute{}},restored);if len(cleared.IndividualRoutes)!=0{t.Fatal("explicit clear lost")}
+ c.Outbound="remote";data,err=renderStateConfig(s);if err!=nil{t.Fatal(err)}
+ for _,r:=range c.IndividualRoutes{if strings.Contains(string(data),tproxyClientListenerName(r.MAC)){t.Fatal("delegated WAN exposed MAC listener")}}
+ c.Outbound="local";data,err=renderStateConfig(s);if err!=nil{t.Fatal(err)}
+ if !strings.Contains(string(data),tproxyClientListenerName(c.IndividualRoutes[0].MAC)){t.Fatal("manual local MAC route absent")}
+ collision:=c;collision.IndividualRoutes[0].MAC="02:00:00:00:aa:01";s.TProxy=&collision
+ s.Inbounds=append(s.Inbounds,Inbound{Name:"collision",Type:"http",Enabled:true,Listen:"127.0.0.1",Port:tproxyClientPort(collision.IndividualRoutes[0].MAC),Proxy:"local"})
+ if _,err=renderStateConfig(s);err==nil{t.Fatal("accepted inbound port collision")}
+}

@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+ "fmt"
+ "net"
  "os/exec"
  "time"
  "bufio"
@@ -90,7 +92,7 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
   if err:=tproxyValidateNetwork(c);err==nil {t.Fatal("WAN permitted without explicit opt-in")}
   c.OneArm,c.Gateway,c.Outbound=true,"10.77.44.254","test-exit"
   c.WANOptions=[]TProxyWANOption{
-   {Interface:"lablan",Mode:"manual",Outbound:"test-exit",RuleTargets:map[string]string{"test-russia":"test-russia"}},
+   {Interface:"lablan",Mode:"manual",Outbound:"test-exit",LocalClientRoutes:true,RuleTargets:map[string]string{"test-russia":"test-russia"}},
    {Interface:"labbackup",Mode:"manual",Outbound:"test-exit-alt",RuleTargets:map[string]string{"test-russia":"test-exit-alt"}},
    {Interface:"lablan",Mode:"auto-primary",Outbound:"test-auto",RuleTargets:map[string]string{"test-russia":"test-russia-auto"}},
   }
@@ -119,8 +121,8 @@ assert s.recv(1024)==b"gateway-test"
 		t.Fatal(err)
 	}
 	t.Log("after enable")
- if oneArm {
-  for _,sample:=range []struct{host,target string}{{"rp5.ru","test-russia"},{"unknown.example","test-exit"}}{
+ httpProbe:=func(host,target,inbound string){
+   sample:=struct{host,target string}{host,target}
    script:=`import socket,sys,time
 s=socket.socket();s.settimeout(5);s.connect(("198.18.44.2",80))
 s.sendall(("GET / HTTP/1.1\r\nHost: "+sys.argv[1]+"\r\nConnection: keep-alive\r\n\r\n").encode())
@@ -134,14 +136,17 @@ print("ready",flush=True);time.sleep(15)
    for deadline:=time.Now().Add(3*time.Second);time.Now().Before(deadline);time.Sleep(100*time.Millisecond){
     raw,e:=m.coreGet("/connections");if e!=nil{continue}
     b,_:=json.Marshal(raw)
-    var conn struct{Connections []struct{Metadata struct{Host string; SniffHost string; DestinationIP string};Chains []string}}
+    var conn struct{Connections []struct{Metadata struct{Host string; SniffHost string; DestinationIP string; InboundName string};Chains []string}}
     _=json.Unmarshal(b,&conn)
-    for _,v:=range conn.Connections{if (v.Metadata.Host==sample.host||v.Metadata.SniffHost==sample.host)&&v.Metadata.DestinationIP=="198.18.44.2"{for _,chain:=range v.Chains{matched=matched||chain==sample.target}}}
+    for _,v:=range conn.Connections{if (inbound!=""&&v.Metadata.InboundName==inbound||inbound==""&&(v.Metadata.Host==sample.host||v.Metadata.SniffHost==sample.host))&&v.Metadata.DestinationIP=="198.18.44.2"{for _,chain:=range v.Chains{matched=matched||chain==sample.target}}}
     if matched{break}
    }
    _=cmd.Process.Kill();_ = cmd.Wait()
    if !matched{t.Fatalf("sniffed HTTP route not observed: %s -> %s",sample.host,sample.target)}
-  }
+ }
+ if oneArm{
+  httpProbe("rp5.ru","test-russia","")
+  httpProbe("unknown.example","test-exit","")
   t.Log("pure-IP HTTP domain sniffing and scoped Russia/catch-all routing verified")
  }
 	state, err := tproxyHostInspect()
@@ -187,7 +192,36 @@ print("ready",flush=True);time.sleep(15)
 		t.Fatal(err)
 	}
 	if oneArm {
-  next:=c;next.Outbound="test-auto";next.WANOptions=nil
+  macA,macB:="02:00:00:00:44:01","02:00:00:00:44:02"
+  c.IndividualRoutes=[]TProxyIndividualRoute{{MAC:macA,Name:"fixture A",Outbound:"test-russia"},{MAC:macB,Name:"fixture B",Outbound:"DIRECT"}}
+  collision,e:=net.Listen("tcp",fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macA)));if e!=nil{t.Fatal(e)}
+  if e=m.applyTProxy(c);e==nil{collision.Close();t.Fatal("accepted foreign listener port")}
+  collision.Close()
+  if len(m.tproxySnapshot().IndividualRoutes)!=0||m.tproxyVerify()!=nil{t.Fatal("failed listener activation did not roll back")}
+  if err:=m.applyTProxy(c);err!=nil{t.Fatal("configure MAC routes",err)}
+  saved:=&CoreManager{dataDir:dir,state:defaultState()};if e:=saved.load();e!=nil{t.Fatal(e)}
+  if len(saved.state.TProxy.IndividualRoutes)!=2||saved.state.TProxy.IndividualRoutes[0].Name!="fixture A"{t.Fatal("saved MAC routes not restored")}
+
+  httpProbe("unknown.example","test-russia",tproxyClientListenerName(macA))
+  probe("tcp",true);probe("udp",true)
+  switchClient:=func(mac,ip string){
+   cmds:=[][]string{{"ip","link","set","cl0","down"},{"ip","link","set","cl0","address",mac},{"ip","addr","flush","dev","cl0"},{"ip","addr","add",ip+"/24","dev","cl0"},{"ip","link","set","cl0","up"},{"ip","route","replace","default","via","10.77.44.1"}}
+   for _,args:=range cmds{if out,e:=tproxyCmd("","nsenter",append([]string{"-t",client,"-n"},args...)...);e!=nil{t.Fatalf("client change %v: %s %v",args,out,e)}}
+   _,_=tproxyCmd("","ip","neigh","flush","dev","lablan")
+   if out,e:=tproxyCmd("","nsenter","-t",client,"-n","ping","-c","1","-W","1","10.77.44.1");e!=nil{t.Fatalf("local management unreachable: %s %v",out,e)}
+  }
+  switchClient(macA,"10.77.44.3");httpProbe("unknown.example","test-russia",tproxyClientListenerName(macA));probe("udp",true)
+  switchClient(macB,"10.77.44.2");httpProbe("rp5.ru","DIRECT",tproxyClientListenerName(macB));probe("udp",true)
+  switchClient(macA,"10.77.44.2")
+  // Delegated manual WAN must ignore the persisted individual M-UI rules.
+  next:=c;next.Outbound="test-exit-alt";next.WANOptions=nil;next.IndividualRoutes=nil
+  if err:=m.applyTProxy(next);err!=nil{t.Fatal("switch to delegated WAN",err)}
+  c=m.tproxySnapshot()
+  if len(c.IndividualRoutes)!=2||len(activeTProxyClientRoutes(c))!=0{t.Fatal("delegated mode changed saved routes")}
+  httpProbe("unknown.example","test-exit-alt",tproxyListenerName)
+  probe("udp",true)
+  t.Log("MAC routes survive DHCP/IP reuse, separate MACs, DIRECT, TCP/UDP and delegated manual mode")
+  next=c;next.Outbound="test-auto";next.WANOptions=nil;next.IndividualRoutes=nil
   if err:=m.applyTProxy(next);err!=nil{t.Fatal("switch to automatic mode",err)}
   c=m.tproxySnapshot()
   if len(c.WANOptions)!=3 || c.Outbound!="test-auto"{t.Fatal("WAN mode or mappings not preserved")}
@@ -197,7 +231,9 @@ print("ready",flush=True);time.sleep(15)
    deadline:=time.Now().Add(25*time.Second)
    for time.Now().Before(deadline){
     master,e:=m.coreGet("/proxies/test-auto");rule,e2:=m.coreGet("/proxies/test-russia-auto")
-    if e==nil && e2==nil && master.(map[string]any)["now"]==member && rule.(map[string]any)["now"]==category{return}
+    a,e3:=m.coreGet("/proxies/"+tproxyClientSelectorName("test-russia"));b,e4:=m.coreGet("/proxies/"+tproxyClientSelectorName("DIRECT"))
+    targetA,targetB:="test-russia","DIRECT";if member=="test-exit-alt"{targetA,targetB=member,member}
+    if e==nil && e2==nil && e3==nil && e4==nil && master.(map[string]any)["now"]==member && rule.(map[string]any)["now"]==category && a.(map[string]any)["now"]==targetA && b.(map[string]any)["now"]==targetB{return}
     time.Sleep(250*time.Millisecond)
    }
    t.Fatalf("master and rule selector did not converge to %s / %s",member,category)
@@ -208,11 +244,22 @@ print("ready",flush=True);time.sleep(15)
   if out,e:=tproxyCmd("","nft","add","chain","inet","lab_block","output","{ type filter hook output priority 0; policy accept; }");e!=nil{t.Fatalf("fixture chain: %s %v",out,e)}
   if out,e:=tproxyCmd("","nft","add","rule","inet","lab_block","output","ip","daddr","10.77.44.254","tcp","dport","1080","reject");e!=nil{t.Fatalf("fixture reject: %s %v",out,e)}
   awaitMode("test-exit-alt","test-exit-alt")
+  httpProbe("unknown.example","test-exit-alt",tproxyClientListenerName(macA))
   probe("tcp",true);probe("udp",true)
   if out,e:=tproxyCmd("","nft","flush","chain","inet","lab_block","output");e!=nil{t.Fatalf("fixture recovery: %s %v",out,e)}
   awaitMode("test-exit","test-russia")
+  httpProbe("unknown.example","test-russia",tproxyClientListenerName(macA))
   t.Log("automatic master and category selection failover and failback verified")
   t.Log("real dedicated outbound selection and implicit mapping preservation verified")
+  // Remove one route, then all routes, and verify no stale nft rules or listeners.
+  next=c;next.IndividualRoutes=[]TProxyIndividualRoute{}
+  if err:=m.applyTProxy(next);err!=nil{t.Fatal("remove individual routes",err)}
+  c=m.tproxySnapshot()
+  if len(c.IndividualRoutes)!=0{t.Fatal("routes not removed")}
+  httpProbe("unknown.example","test-exit",tproxyListenerName)
+  out,e:=tproxyCmd("","nft","list","chain","inet",tproxyTable,"intercept");if e!=nil||strings.Contains(string(out),macA)||strings.Contains(string(out),macB){t.Fatal("stale MAC capture")}
+  sockets,e:=tproxyCmd("","ss","-H","-lntu");if e!=nil||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macA)))||strings.Contains(string(sockets),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(macB))){t.Fatal("stale MAC listeners")}
+
  }
  if err := m.stopCore(); err != nil {
 		t.Fatal(err)
