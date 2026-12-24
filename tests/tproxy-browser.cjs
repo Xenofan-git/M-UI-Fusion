@@ -151,6 +151,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.evaluate(()=>{const nav=document.createElement("span");nav.id="tproxy-nav-label";document.body.append(nav);const crumb=document.createElement("div");crumb.id="crumb";document.body.append(crumb);});
  await page.addScriptTag({content:`
  window.muiGetAppliedLang=()=>"ru";
+ window.muiConfirm=async()=>false; // toolbar visual press must not initiate an actual change
  window.api=async()=>({supported:true,active:true,port:17893,config:{enabled:true,interface:"wlan0",subnet:"10.42.6.0/24",individualRoutes:[{mac:"02:00:00:00:00:01",name:"Phone",outbound:"missing-node"}]},networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],clients:[],clientOutbounds:["@MUI-TPROXY-CURRENT-WAN","AUTO","DIRECT","🇦🇱 Example server"],clientGroups:["AUTO"],clientProxies:["DIRECT","🇦🇱 Example server"]});
  `});
  await page.addScriptTag({content:fs.readFileSync("web/tproxy.js","utf8")});
