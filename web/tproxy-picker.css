@@ -1,0 +1,96 @@
+/* Grouped TProxy target picker: an opaque DOM popup avoids native OS
+   menu colors on older Chromium. Scope all rules to this component. */
+#tproxy-individual-list .tproxy-target-picker{
+  position:relative;min-width:0;width:100%;
+  --tp-bg:#ffffff;--tp-fg:#263244;--tp-edge:#aab6c5;
+  --tp-hover:#dce9f3;--tp-hover-fg:#192a3d;
+  --tp-selected:#e9ddfa;--tp-selected-fg:#392164;
+  --tp-disabled:#eef0f4;--tp-disabled-fg:#5b6572;
+  --tp-group:#edf2f6;--tp-group-fg:#44556a;
+}
+html[data-theme="dark"] #tproxy-individual-list .tproxy-target-picker,
+html[data-theme="ultra-dark"] #tproxy-individual-list .tproxy-target-picker,
+body.dark #tproxy-individual-list .tproxy-target-picker{
+  --tp-bg:#202b3a;--tp-fg:#f3f5f9;--tp-edge:#657489;
+  --tp-hover:#37475d;--tp-hover-fg:#ffffff;
+  --tp-selected:#4c3378;--tp-selected-fg:#ffffff;
+  --tp-disabled:#293545;--tp-disabled-fg:#b9c5d4;
+  --tp-group:#293545;--tp-group-fg:#d3ddea;
+}
+/* Match the visual language of each UI theme while keeping an opaque,
+   contrast-checked surface independent of native popup rendering. */
+html[data-ui-theme="liquid"] #tproxy-individual-list .tproxy-target-picker{
+  --tp-selected:#d7f0e7;--tp-selected-fg:#184b3d;
+}
+html[data-ui-theme="liquid"][data-theme="dark"] #tproxy-individual-list .tproxy-target-picker,
+html[data-ui-theme="liquid"][data-theme="ultra-dark"] #tproxy-individual-list .tproxy-target-picker{
+  --tp-selected:#235a49;--tp-selected-fg:#ffffff;
+}
+html[data-ui-theme="shadcn"] #tproxy-individual-list .tproxy-target-picker{
+  --tp-bg:#fafafa;--tp-fg:#24252b;--tp-hover:#e6e7ed;--tp-hover-fg:#26262d;
+  --tp-group:#edf0f4;--tp-group-fg:#444b57;
+}
+html[data-ui-theme="shadcn"][data-theme="dark"] #tproxy-individual-list .tproxy-target-picker,
+html[data-ui-theme="shadcn"][data-theme="ultra-dark"] #tproxy-individual-list .tproxy-target-picker{
+  --tp-bg:#222329;--tp-fg:#f3f4f6;--tp-hover:#41434d;--tp-hover-fg:#ffffff;
+  --tp-group:#30323a;--tp-group-fg:#e0e3e9;
+}
+html[data-ui-theme="md3"] #tproxy-individual-list .tproxy-target-picker{
+  --tp-bg:#fcf8ff;--tp-fg:#282339;--tp-hover:#e8e0f5;--tp-hover-fg:#33244c;
+  --tp-group:#eee7f7;--tp-group-fg:#4d405e;
+}
+html[data-ui-theme="md3"][data-theme="dark"] #tproxy-individual-list .tproxy-target-picker,
+html[data-ui-theme="md3"][data-theme="ultra-dark"] #tproxy-individual-list .tproxy-target-picker{
+  --tp-bg:#2b2536;--tp-fg:#f5edf9;--tp-hover:#493d60;--tp-hover-fg:#ffffff;
+  --tp-group:#3a3149;--tp-group-fg:#e3d7ef;
+}
+#tproxy-individual-list .tproxy-target-picker select[hidden],
+#tproxy-individual-list .tproxy-target-menu[hidden]{display:none!important}
+#tproxy-individual-list .tproxy-target-trigger,
+#tproxy-individual-list .tproxy-target-menu .tproxy-target-option{
+  appearance:none!important;-webkit-appearance:none!important;box-sizing:border-box!important;
+  width:100%;min-width:0;min-height:36px;padding:8px 10px!important;
+  font:inherit!important;font-size:13px!important;line-height:1.4!important;
+  white-space:normal!important;overflow-wrap:break-word!important;word-break:break-word;
+  text-align:left!important;color:var(--tp-fg)!important;-webkit-text-fill-color:var(--tp-fg)!important;
+  background:var(--tp-bg)!important;opacity:1!important;filter:none!important;
+  border:1px solid var(--tp-edge)!important;border-radius:8px!important;box-shadow:none!important;
+  text-shadow:none!important;cursor:pointer!important;transition:none!important;
+}
+#tproxy-individual-list .tproxy-target-trigger{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
+#tproxy-individual-list .tproxy-target-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit!important;-webkit-text-fill-color:inherit!important}
+#tproxy-individual-list .tproxy-target-trigger::after{
+  content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+  transform:rotate(45deg);margin-right:3px;margin-bottom:3px
+}
+#tproxy-individual-list .tproxy-target-trigger[aria-expanded="true"]::after{transform:rotate(225deg);margin-bottom:-3px}
+#tproxy-individual-list .tproxy-target-menu{
+  display:block;position:relative;box-sizing:border-box;width:100%;max-height:260px;overflow:auto;
+  margin-top:4px;padding:5px;border:1px solid var(--tp-edge);border-radius:8px;
+  background:var(--tp-bg)!important;color:var(--tp-fg)!important;
+}
+#tproxy-individual-list .tproxy-target-menu .tproxy-target-option{
+  display:block!important;margin:2px 0!important;border-color:transparent!important;
+}
+#tproxy-individual-list .tproxy-target-group{
+  padding:6px 8px;margin:4px 0 2px;font-size:12px;font-weight:700;line-height:1.4;
+  border-radius:5px;background:var(--tp-group)!important;color:var(--tp-group-fg)!important;
+  -webkit-text-fill-color:var(--tp-group-fg)!important;opacity:1!important;
+}
+#tproxy-individual-list .tproxy-target-trigger:hover:not(:disabled),
+#tproxy-individual-list .tproxy-target-menu .tproxy-target-option:hover:not(:disabled),
+#tproxy-individual-list .tproxy-target-menu .tproxy-target-option:focus:not(:disabled){
+  background:var(--tp-hover)!important;color:var(--tp-hover-fg)!important;-webkit-text-fill-color:var(--tp-hover-fg)!important;
+}
+#tproxy-individual-list .tproxy-target-menu .tproxy-target-option[aria-selected="true"]:not(:disabled){
+  background:var(--tp-selected)!important;color:var(--tp-selected-fg)!important;-webkit-text-fill-color:var(--tp-selected-fg)!important;font-weight:600!important;
+}
+#tproxy-individual-list .tproxy-target-trigger:focus,
+#tproxy-individual-list .tproxy-target-menu .tproxy-target-option:focus{
+  outline:2px solid var(--tp-edge)!important;outline-offset:-2px;
+}
+#tproxy-individual-list .tproxy-target-trigger:disabled,
+#tproxy-individual-list .tproxy-target-menu .tproxy-target-option:disabled{
+  background:var(--tp-disabled)!important;color:var(--tp-disabled-fg)!important;-webkit-text-fill-color:var(--tp-disabled-fg)!important;
+  opacity:1!important;cursor:not-allowed!important;
+}

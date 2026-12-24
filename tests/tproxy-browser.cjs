@@ -14,6 +14,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  for(const width of [1440,390]){
  const page=await browser.newPage({viewport:{width,height:900}});
  await page.setContent('<div id="crumb"></div>'+nav+section.replace('class="view"','class="view active"'));
+ await page.addStyleTag({content:fs.readFileSync("web/tproxy-picker.css","utf8")});
  await page.addScriptTag({content:`
  window.lang='ru';window.muiGetAppliedLang=()=>window.lang;
  window.muiConfirm=async()=>true;
@@ -73,12 +74,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await row.locator("input").nth(0).fill("02:12:34:56:78:90");
  await row.locator("input").nth(1).fill("Test Phone");
  assert.deepEqual(await row.locator("optgroup").evaluateAll(groups=>groups.map(g=>g.label)),["Network interface","Policy groups","Individual outbounds"]);
- await row.locator("select").selectOption("DIRECT");
+ await row.locator(".tproxy-target-trigger").click();
+ await row.locator('.tproxy-target-option[data-value="DIRECT"]').click();
  await page.locator("#tproxy-apply").click();
  assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[{mac:"02:12:34:56:78:90",name:"Test Phone",outbound:"DIRECT"}]);
  await page.evaluate(()=>MUITProxy.load());
  assert.equal(await row.locator("input").nth(1).inputValue(),"Test Phone");
- await row.locator("select").selectOption("@MUI-TPROXY-CURRENT-WAN");
+ await row.locator(".tproxy-target-trigger").click();
+ await row.locator('.tproxy-target-option[data-value="@MUI-TPROXY-CURRENT-WAN"]').click();
  await page.locator("#tproxy-apply").click();
  assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[{mac:"02:12:34:56:78:90",name:"Test Phone",outbound:"@MUI-TPROXY-CURRENT-WAN"}]);
  await row.locator("button").click();
@@ -142,6 +145,38 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.locator('#mui-dialog-cancel').click();
  assert.equal(await page.evaluate(()=>answer),false);
  }
+ // Real DOM grouped picker, in the actual styles, with transparent/native
+ // OS menu eliminated. Verify text and WebKit text-fill contrast in every
+ // theme/skin for normal, hovered, selected, unavailable and group headers.
+ await page.evaluate(()=>{const nav=document.createElement("span");nav.id="tproxy-nav-label";document.body.append(nav);const crumb=document.createElement("div");crumb.id="crumb";document.body.append(crumb);});
+ await page.addScriptTag({content:`
+ window.muiGetAppliedLang=()=>"ru";
+ window.api=async()=>({supported:true,active:true,port:17893,config:{enabled:true,interface:"wlan0",subnet:"10.42.6.0/24",individualRoutes:[{mac:"02:00:00:00:00:01",name:"Phone",outbound:"missing-node"}]},networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],clients:[],clientOutbounds:["@MUI-TPROXY-CURRENT-WAN","AUTO","DIRECT","🇦🇱 Example server"],clientGroups:["AUTO"],clientProxies:["DIRECT","🇦🇱 Example server"]});
+ `});
+ await page.addScriptTag({content:fs.readFileSync("web/tproxy.js","utf8")});
+ const picker=page.locator(".tproxy-target-picker").first(),trigger=picker.locator(".tproxy-target-trigger");
+ await trigger.waitFor({state:"visible"});await trigger.click();
+ const menu=picker.locator(".tproxy-target-menu");await menu.waitFor({state:"visible"});
+ assert.deepEqual(await menu.locator(".tproxy-target-group").allTextContents(),["Сетевой интерфейс","Балансировщики","Отдельные подключения"]);
+ assert(await picker.locator("select").isHidden());
+ const ratio=(a,b)=>{
+  const l=s=>{const v=s.match(/[\d.]+/g).slice(0,3).map(Number).map(c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2];};
+  const x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+ };
+ const check=async(node,state)=>{
+  const c=await node.evaluate(el=>{const s=getComputedStyle(el);return [s.color,s.webkitTextFillColor,s.backgroundColor,s.opacity];});
+  assert(ratio(c[0],c[2])>=4.5&&ratio(c[1],c[2])>=4.5&&c[3]==="1",theme+"/"+mode+"/"+skin+" "+state+" "+c.join(" "));
+ };
+ const normal=menu.locator('.tproxy-target-option[data-value="DIRECT"]');
+ const disabled=menu.locator('.tproxy-target-option[data-value="missing-node"]');
+ assert(await disabled.isDisabled());await check(disabled,"unavailable");
+ for(const group of await menu.locator(".tproxy-target-group").all())await check(group,"heading");
+ await page.mouse.move(0,0);await check(normal,"normal");
+ await normal.hover();await check(normal,"hover");
+ await normal.click();assert(await menu.isHidden());assert.equal(await picker.locator("select").inputValue(),"DIRECT");
+ await trigger.click();await check(normal,"selected");assert.equal(await normal.getAttribute("aria-selected"),"true");
+ await normal.press("Escape");assert(await menu.isHidden());
+ await trigger.click();await page.locator("#tproxy-individual-label").click();assert(await menu.isHidden());
  // Actual TProxy toolbar: all three buttons, default, hover, pressed and disabled.
  for(const [id,bg,fg,hoverBG,hoverFG] of [
   ['tproxy-apply','rgb(8, 116, 90)','rgb(255, 255, 255)','rgb(7, 99, 77)','rgb(255, 255, 255)'],

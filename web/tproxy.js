@@ -4,7 +4,7 @@
   const ru = () => (window.muiGetAppliedLang?.() || window.muiGetLang?.() || "ru") === "ru";
   const tr = (r, e) => ru() ? r : e;
   const currentWAN="@MUI-TPROXY-CURRENT-WAN";
-  let view = null, busy = false, loadFailed = false, chosen = new Set(), loadedNetwork = null, networkChoices = [], individualRoutes = [], hadIndividualRoutes = false;
+  let view = null, busy = false, loadFailed = false, chosen = new Set(), loadedNetwork = null, networkChoices = [], individualRoutes = [], hadIndividualRoutes = false, openIndividualPicker = null;
   function labels() {
     el("nav-label").textContent=tr("Настройки TProxy","TProxy Settings");
     if(document.getElementById("view-tproxy")?.classList.contains("active")) document.getElementById("crumb").textContent=el("nav-label").textContent;
@@ -45,7 +45,7 @@
     el("scope").disabled=busy || !supported;
     el("refresh").disabled=busy;
     el("individual-add").disabled=busy||!supported||individualRoutes.length>=128;
-    el("individual-list").querySelectorAll("input,select,button").forEach(control=>control.disabled=busy||!supported);
+    el("individual-list").querySelectorAll("input,select,button").forEach(control=>control.disabled=busy||!supported||control.dataset.unavailable==="true");
 
   }
   function selection() {
@@ -100,8 +100,72 @@
       text.textContent=local?tr("Индивидуальные маршруты действуют на "+local+". При переключении на внешний шлюз используются его правила, а при возврате индивидуальные маршруты восстанавливаются.","Individual routes apply on "+local+". On failover to an external gateway its own rules apply; individual routes resume on return."):tr("Индивидуальные маршруты сохранены, но ни один WAN не разрешает локальную маршрутизацию клиентов.","Routes are retained, but no WAN permits local client routing.");
     }else{text.textContent=tr("Индивидуальный маршрут имеет приоритет над общими правилами на этом интерфейсе.","An individual route takes priority over global rules on this interface.");}
   }
+  // A grouped native select is skipped by the shared SwiftUI picker;
+  // legacy Chromium then renders its OS popup with mismatched theme colors.
+  // Use a real DOM listbox with explicit, opaque, accessible colors.
+  function closeIndividualPicker(focus=false){
+    if(!openIndividualPicker)return;
+    const p=openIndividualPicker;openIndividualPicker=null;
+    p.menu.hidden=true;p.trigger.setAttribute("aria-expanded","false");
+    if(focus&&p.trigger.isConnected)p.trigger.focus();
+  }
+  function individualPicker(select,index){
+    const wrap=document.createElement("div");wrap.className="tproxy-target-picker";
+    select.hidden=true;select.tabIndex=-1;select.setAttribute("aria-hidden","true");select.setAttribute("data-no-swift-picker","");
+    const trigger=document.createElement("button");trigger.type="button";trigger.className="tproxy-target-trigger";
+    trigger.setAttribute("aria-label",tr("Исходящее подключение","Outbound"));trigger.setAttribute("aria-haspopup","listbox");trigger.setAttribute("aria-expanded","false");
+    const label=document.createElement("span");label.className="tproxy-target-value";trigger.append(label);
+    const menu=document.createElement("div");menu.className="tproxy-target-menu";menu.id="tproxy-target-menu-"+index;menu.setAttribute("role","listbox");menu.setAttribute("aria-label",tr("Исходящие подключения","Outbounds"));menu.hidden=true;trigger.setAttribute("aria-controls",menu.id);
+    const state={wrap,trigger,menu};
+    const opts=[];
+    const add=(option,parent)=>{
+      if(option.hidden)return;
+      const button=document.createElement("button");button.type="button";button.className="tproxy-target-option";button.setAttribute("role","option");button.tabIndex=-1;
+      button.textContent=option.textContent;button.dataset.value=option.value;
+      if(option.disabled){button.dataset.unavailable="true";button.disabled=true;button.setAttribute("aria-disabled","true");}
+      button.addEventListener("click",()=>{
+        if(button.disabled||select.disabled)return;
+        select.value=option.value;select.dispatchEvent(new Event("change",{bubbles:true}));
+        closeIndividualPicker(true);
+      });
+      button.addEventListener("keydown",event=>{
+        const available=opts.filter(x=>!x.disabled);let i=available.indexOf(button);
+        if(event.key==="Escape"){event.preventDefault();closeIndividualPicker(true);}
+        else if(event.key==="ArrowDown"||event.key==="ArrowUp"||event.key==="Home"||event.key==="End"){
+          event.preventDefault();i=event.key==="Home"?0:event.key==="End"?available.length-1:Math.max(0,Math.min(available.length-1,i+(event.key==="ArrowDown"?1:-1)));if(available[i])available[i].focus();
+        }
+      });
+      opts.push(button);parent.append(button);
+    };
+    for(const child of select.children){
+      if(child.tagName==="OPTGROUP"){
+        const group=document.createElement("div");group.setAttribute("role","group");group.setAttribute("aria-label",child.label);
+        const title=document.createElement("div");title.className="tproxy-target-group";title.textContent=child.label;group.append(title);
+        for(const option of child.children)add(option,group);
+        menu.append(group);
+      }else if(child.tagName==="OPTION"){add(child,menu);}
+    }
+    const update=()=>{
+      const selected=select.options[select.selectedIndex];label.textContent=selected?selected.textContent:tr("Выбрать исходящее","Select outbound");
+      trigger.setAttribute("aria-label",tr("Исходящее подключение","Outbound")+": "+label.textContent);
+      for(const option of opts)option.setAttribute("aria-selected",String(option.dataset.value===select.value));
+    };
+    const open=()=>{
+      if(trigger.disabled||select.disabled)return;
+      closeIndividualPicker();update();openIndividualPicker=state;menu.hidden=false;trigger.setAttribute("aria-expanded","true");
+      const available=opts.filter(x=>!x.disabled);const chosenOption=available.find(x=>x.dataset.value===select.value)||available[0];
+      if(chosenOption){chosenOption.focus();chosenOption.scrollIntoView({block:"nearest"});}
+    };
+    trigger.addEventListener("click",()=>{if(openIndividualPicker===state)closeIndividualPicker(true);else open();});
+    trigger.addEventListener("keydown",event=>{if(event.key==="ArrowDown"||event.key==="ArrowUp"){event.preventDefault();open();}else if(event.key==="Escape")closeIndividualPicker(true);});
+    wrap.addEventListener("focusout",()=>setTimeout(()=>{
+      if(openIndividualPicker===state&&!wrap.contains(document.activeElement))closeIndividualPicker();
+    },0));
+    select.addEventListener("change",update);update();wrap.append(select,trigger,menu);return wrap;
+  }
+  document.addEventListener("click",event=>{if(openIndividualPicker&&!openIndividualPicker.wrap.contains(event.target))closeIndividualPicker();},true);
   function renderIndividualRoutes(){
-    const list=el("individual-list"),macs=el("individual-macs");list.replaceChildren();macs.replaceChildren();
+    const list=el("individual-list"),macs=el("individual-macs");closeIndividualPicker();list.replaceChildren();macs.replaceChildren();
     const net=selection();
     const clients=net&&loadedNetwork===net.interface?(view?.clients||[]):[];
     for(const client of clients){
@@ -129,7 +193,7 @@
       const remove=document.createElement("button");remove.type="button";remove.className="outline-btn";remove.textContent=tr("Удалить","Remove");
       mac.addEventListener("input",()=>{r.mac=mac.value;actionButtons();});name.addEventListener("input",()=>{r.name=name.value;actionButtons();});target.addEventListener("change",()=>{r.outbound=target.value;actionButtons();});
       remove.addEventListener("click",()=>{individualRoutes.splice(i,1);hadIndividualRoutes=true;renderIndividualRoutes();});
-      row.append(mac,name,target,remove);list.append(row);
+      row.append(mac,name,individualPicker(target,i),remove);list.append(row);
     }
     individualModeHelp();actionButtons();
   }
