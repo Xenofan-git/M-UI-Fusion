@@ -13,8 +13,8 @@
       "onearm-help":["Явно разрешает локальную сеть и модем на одном интерфейсе. Клиенты должны использовать IP M-UI как шлюз.","Explicitly allows clients and uplink on the same interface. Clients must use the M-UI host as their gateway."],
       "outbound-label":["Выход TProxy","TProxy outbound"],
       "outbound-help":["VPN или балансировщик для клиентов, независимо от других входов. Общие правила сохраняют прежнее поведение.","VPN or policy group for clients only, independent of other inbounds. Global rules preserve legacy behavior."],
-      "iface-label":["Сетевой интерфейс","Network interface"],
-      "iface-help":["Только выделенная локальная сеть. Системный трафик и VPN хоста не перехватываются.","Dedicated LAN only. Host and VPN traffic are not intercepted."],
+      "iface-label":["Входящий сетевой интерфейс","Incoming network interface"],
+      "iface-help":["Интерфейс, через который поступает трафик клиентов: Ethernet (LAN/WAN) или Wi-Fi. Если точка доступа подключена к Ethernet, выберите Ethernet-порт. Системный трафик не перехватывается.","The interface receiving client traffic: Ethernet (LAN/WAN) or Wi-Fi. If the access point is connected by Ethernet, select the Ethernet port. Host traffic is not intercepted."],
       "port-label":["Порт TProxy","TProxy port"],
       "port-help":["Внутренний порт Mihomo, не публикуется в сеть.","Internal Mihomo port, not published to the network."],
       "scope-label":["Клиенты","Clients"],
@@ -91,15 +91,15 @@
       const op=document.createElement("option");op.value=value;op.textContent=text;op.disabled=disabled;outbound.append(op);
     };
     if(mappings.length){
-      el("outbound-label").textContent=tr("Режим WAN","WAN mode");
-      el("outbound-help").textContent=tr("Только для клиентов TProxy. В автоматическом режиме указанный интерфейс является основным.","TProxy clients only. In automatic mode the indicated interface is preferred.");
+      el("outbound-label").textContent=tr("Выход / канал связи","Outgoing WAN / connection");
+      el("outbound-help").textContent=tr("Выбор канала для клиентов TProxy. В автоматическом режиме указанный интерфейс основной; правила маршрутизации сохраняются.","Choose the WAN for TProxy clients. Automatic mode prefers the indicated interface and preserves routing rules.");
       if(!mappings.some(o=>o.outbound===selected))add("",tr("Выбрать режим WAN","Select WAN mode"),true);
       for(const o of mappings){
         const label=o.mode==="manual"?tr("Только ","Only ")+o.interface:tr("Автоматически (","Automatic (")+o.interface+tr(" основной)"," preferred)");
         add(o.outbound,label);
       }
     }else if(el("onearm").checked){
-      el("outbound-label").textContent=tr("Режим WAN","WAN mode");
+      el("outbound-label").textContent=tr("Выход / канал связи","Outgoing WAN / connection");
       el("outbound-help").textContent=tr("Соответствие интерфейсов и WAN-режимов ещё не настроено. Сохранённый выход остаётся доступен.","Interface-to-WAN-mode mapping is not configured. The saved outbound remains available.");
       const saved=view?.config?.outbound||"";
       // A pre-mapping installation remains usable but cannot expose a long
