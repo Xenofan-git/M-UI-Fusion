@@ -122,4 +122,4 @@ udp()
 PY
 server=$!
 sleep .3
-MUI_TPROXY_INTEGRATION=1 MUI_TPROXY_CLIENT_PID="$client" MUI_TPROXY_MIHOMO="$2" "$1" -test.run '^TestTProxyIsolatedRealMihomo$' -test.v -test.timeout=90s
+MUI_TPROXY_INTEGRATION=1 MUI_TPROXY_CLIENT_PID="$client" MUI_TPROXY_ORIGIN_PID="$origin" MUI_TPROXY_MIHOMO="$2" "$1" -test.run '^TestTProxyIsolatedRealMihomo$' -test.v -test.timeout=90s

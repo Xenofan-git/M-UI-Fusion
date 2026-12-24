@@ -59,6 +59,7 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
 	}
 	core := os.Getenv("MUI_TPROXY_MIHOMO")
 	client := os.Getenv("MUI_TPROXY_CLIENT_PID")
+ origin:=os.Getenv("MUI_TPROXY_ORIGIN_PID")
 	if core == "" || client == "" {
 		t.Fatal("fixture missing")
 	}
@@ -223,6 +224,10 @@ for typ in (socket.SOCK_STREAM,socket.SOCK_DGRAM):
    cmds:=[][]string{{"ip","link","set","cl0","down"},{"ip","link","set","cl0","address",mac},{"ip","addr","flush","dev","cl0"},{"ip","addr","add",ip+"/24","dev","cl0"},{"ip","link","set","cl0","up"},{"ip","route","replace","default","via","10.77.44.1"}}
    for _,args:=range cmds{if out,e:=tproxyCmd("","nsenter",append([]string{"-t",client,"-n"},args...)...);e!=nil{t.Fatalf("client change %v: %s %v",args,out,e)}}
    _,_=tproxyCmd("","ip","neigh","flush","dev","lablan")
+   // Both endpoints on this bridge may have cached the previous synthetic
+   // MAC for the reused IP. Refresh fixture ARP, not production policy.
+   if origin==""{t.Fatal("origin fixture missing")}
+   if out,e:=tproxyCmd("","nsenter","-t",origin,"-n","ip","neigh","flush","dev","br0");e!=nil{t.Fatalf("fixture origin ARP: %s %v",out,e)}
    if out,e:=tproxyCmd("","nsenter","-t",client,"-n","ping","-c","1","-W","1","10.77.44.1");e!=nil{t.Fatalf("local management unreachable: %s %v",out,e)}
   }
   switchClient(macA,"10.77.44.3");httpProbe("unknown.example","test-russia",tproxyClientListenerName(macA));probe("udp",true)
@@ -290,9 +295,13 @@ for typ in (socket.SOCK_STREAM,socket.SOCK_DGRAM):
 	if err := m.applyTProxy(c); err != nil {
 		t.Fatal(err)
 	}
-	probe("tcp", true)
-	probe("udp", true)
-	if _, err := tproxyCmd("", "nft", "list", "table", "inet", "lab_neighbor"); err != nil {
+ if oneArm {
+  if out,e:=tproxyCmd("","nsenter","-t",origin,"-n","ip","neigh","flush","dev","br0");e!=nil{t.Fatalf("fixture final ARP: %s %v",out,e)}
+ }
+ t.Log("after final disable")
+ probe("tcp", true)
+ probe("udp", true)
+ if _, err := tproxyCmd("", "nft", "list", "table", "inet", "lab_neighbor"); err != nil {
 		t.Fatal("neighbor table changed", err)
 	}
 	if state, err := tproxyHostInspect(); err != nil || state.ownTable || state.exactRoute || state.exactRule {
