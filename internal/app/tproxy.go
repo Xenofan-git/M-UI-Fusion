@@ -252,6 +252,7 @@ func tproxyClientListenerName(mac string)string{
  return fmt.Sprintf("MUI-TPROXY-MAC-%x",digest[:12])
 }
 func activeTProxyClientRoutes(c TProxySettings)[]TProxyIndividualRoute{
+ if !c.Enabled{return nil}
  if len(c.WANOptions)==0{return c.IndividualRoutes}
  o:=selectedTProxyWAN(c)
  if o.Mode=="auto-primary"||o.LocalClientRoutes{return c.IndividualRoutes}

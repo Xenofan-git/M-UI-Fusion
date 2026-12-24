@@ -372,11 +372,17 @@ func tproxyVerifyHost(c TProxySettings) error {
 		}
 	}
 
- if len(activeTProxyClientRoutes(c))>0{
-  detail,e:=tproxyCmd("","nft","list","chain","inet",tproxyTable,"intercept");if e!=nil{return e}
-  for _,r:=range activeTProxyClientRoutes(c){
-   if !strings.Contains(string(detail),"ether saddr "+r.MAC)||!strings.Contains(string(detail),fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(r.MAC))){return fmt.Errorf("individual TProxy MAC rule missing")}
+ detail,e:=tproxyCmd("","nft","list","chain","inet",tproxyTable,"intercept");if e!=nil{return e}
+ routes:=activeTProxyClientRoutes(c)
+ if strings.Count(string(detail),"ether saddr")!=2*len(routes){return fmt.Errorf("individual TProxy MAC rule count differs")}
+ for _,r:=range routes{
+  capture,drop:=false,false
+  for _,line:=range strings.Split(string(detail),"\n"){
+   if !strings.Contains(line,"ether saddr "+r.MAC){continue}
+   capture=capture||strings.Contains(line,fmt.Sprintf("127.0.0.1:%d",tproxyClientPort(r.MAC)))&&strings.Contains(line," accept")
+   drop=drop||strings.Contains(line," drop")
   }
+  if !capture||!drop{return fmt.Errorf("individual TProxy MAC rule missing or differs")}
  }
  return nil
 }
