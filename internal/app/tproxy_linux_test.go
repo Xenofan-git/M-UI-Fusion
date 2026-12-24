@@ -64,7 +64,11 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
 	m.state.RoutingRules = []MihomoRoutingRule{{Type: "MATCH", Target: "DIRECT"}}
  oneArm:=os.Getenv("MUI_TPROXY_ONEARM")=="1"
  if oneArm {
-  m.state.Outbounds=[]MihomoOutbound{{ID:"fixture",Name:"test-exit",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true}}
+  m.state.Outbounds=[]MihomoOutbound{
+   {ID:"fixture",Name:"test-exit",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
+   {ID:"fixture2",Name:"test-exit-alt",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
+   {ID:"fixture3",Name:"test-auto",Kind:"group",Type:"fallback",Proxies:[]string{"test-exit","test-exit-alt"},Interval:15},
+  }
   // Deliberately reject the ordinary routing policy. Both TCP and UDP can
   // succeed only if the TProxy listener uses its dedicated outbound.
   m.state.RoutingRules=[]MihomoRoutingRule{{Type:"MATCH",Target:"REJECT"}}
@@ -80,6 +84,11 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
  if oneArm {
   if err:=tproxyValidateNetwork(c);err==nil {t.Fatal("WAN permitted without explicit opt-in")}
   c.OneArm,c.Gateway,c.Outbound=true,"10.77.44.254","test-exit"
+  c.WANOptions=[]TProxyWANOption{
+   {Interface:"lablan",Mode:"manual",Outbound:"test-exit"},
+   {Interface:"labbackup",Mode:"manual",Outbound:"test-exit-alt"},
+   {Interface:"lablan",Mode:"auto-primary",Outbound:"test-auto"},
+  }
  }
 	defer func() { c.Enabled = false; _ = m.applyTProxy(c) }()
 	probe := func(proto string, want bool) {
@@ -147,7 +156,15 @@ assert s.recv(1024)==b"gateway-test"
 	if err := m.applyTProxy(c); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.stopCore(); err != nil {
+	if oneArm {
+  next:=c;next.Outbound="test-auto";next.WANOptions=nil
+  if err:=m.applyTProxy(next);err!=nil{t.Fatal("switch to automatic mode",err)}
+  c=m.tproxySnapshot()
+  if len(c.WANOptions)!=3 || c.Outbound!="test-auto"{t.Fatal("WAN mode or mappings not preserved")}
+  probe("tcp",true);probe("udp",true)
+  t.Log("real dedicated outbound selection and implicit mapping preservation verified")
+ }
+ if err := m.stopCore(); err != nil {
 		t.Fatal(err)
 	}
 	probe("tcp", false)

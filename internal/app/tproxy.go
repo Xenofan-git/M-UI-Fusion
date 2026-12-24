@@ -23,6 +23,15 @@ type TProxySettings struct {
 	OneArm bool `json:"oneArm,omitempty"` // explicit opt-in: shared LAN and uplink
 	Gateway string `json:"gateway,omitempty"` // private next-hop, excluded from client scope
 	Outbound string `json:"outbound,omitempty"` // optional dedicated proxy/group for this listener
+	WANOptions []TProxyWANOption `json:"wanOptions,omitempty"` // explicit interface-mode to outbound associations
+}
+
+// A WAN option is an explicit operator-provisioned association, not an
+// assumption that arbitrary outbound names reveal the physical interface.
+type TProxyWANOption struct {
+ Interface string `json:"interface"`
+ Mode string `json:"mode"` // manual or auto-primary
+ Outbound string `json:"outbound"`
 }
 
 type tproxyNetwork struct {
@@ -70,7 +79,28 @@ func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
 	if len(c.Outbound)>128 || strings.ContainsAny(c.Outbound, ",\r\n") {
 		return c, fmt.Errorf("invalid TProxy outbound name")
 	}
-	if !c.OneArm { c.Gateway = "" }
+	if len(c.WANOptions) > 32 {
+  return c, fmt.Errorf("too many TProxy WAN options")
+ }
+ c.WANOptions=slices.Clone(c.WANOptions)
+ seenModes,seenTargets:=map[string]bool{},map[string]bool{}
+ selected:=false
+ for i:=range c.WANOptions {
+  o:=&c.WANOptions[i]
+  o.Interface=strings.TrimSpace(o.Interface);o.Mode=strings.TrimSpace(o.Mode);o.Outbound=strings.TrimSpace(o.Outbound)
+  if !validTProxyInterface(o.Interface) || (o.Mode!="manual" && o.Mode!="auto-primary") {
+   return c,fmt.Errorf("invalid TProxy WAN option interface or mode")
+  }
+  if o.Outbound=="" || len(o.Outbound)>128 || strings.ContainsAny(o.Outbound,",\r\n") {
+   return c,fmt.Errorf("invalid TProxy WAN option outbound")
+  }
+  key:=o.Interface+":"+o.Mode
+  if seenModes[key] || seenTargets[o.Outbound] { return c,fmt.Errorf("duplicate TProxy WAN option") }
+  seenModes[key],seenTargets[o.Outbound]=true,true
+  selected=selected||o.Outbound==c.Outbound
+ }
+ if c.Enabled && len(c.WANOptions)>0 && !selected { return c,fmt.Errorf("select a configured TProxy WAN mode") }
+ if !c.OneArm { c.Gateway = "" }
 	if !c.Enabled {
 		// Preserve the previous selection for convenient later activation.
 		if c.Interface == "" && c.Subnet == "" {
@@ -147,12 +177,43 @@ func tproxyTargetAllowed(name string, items []MihomoOutbound) bool {
  return visit(name)
 }
 
+func validateTProxyPolicy(c TProxySettings, items []MihomoOutbound) error {
+ manualByInterface:=map[string]string{}
+ manualTargets:=map[string]bool{}
+ for _,o:=range c.WANOptions {
+  if o.Mode=="manual" { manualByInterface[o.Interface]=o.Outbound; manualTargets[o.Outbound]=true }
+ }
+ for _,o:=range c.WANOptions {
+  if !tproxyTargetAllowed(o.Outbound,items) { return fmt.Errorf("TProxy WAN option %q is missing or can bypass the VPN",o.Outbound) }
+  if o.Mode=="auto-primary" {
+   primary:=manualByInterface[o.Interface]
+   i:=slices.IndexFunc(items,func(item MihomoOutbound)bool{return item.Name==o.Outbound})
+   if i<0 || primary=="" || items[i].Kind!="group" || items[i].Type!="fallback" || len(items[i].Proxies)<2 || items[i].Proxies[0]!=primary {
+    return fmt.Errorf("TProxy automatic WAN option %q must be a fallback group preferring its matching manual interface outbound",o.Outbound)
+   }
+   for _,member:=range items[i].Proxies {
+    if !manualTargets[member] { return fmt.Errorf("TProxy automatic WAN option %q contains an unmapped interface outbound",o.Outbound) }
+   }
+  }
+ }
+ if c.Enabled && c.Outbound!="" && !tproxyTargetAllowed(c.Outbound,items) { return fmt.Errorf("TProxy outbound %q is missing or can bypass the VPN; select a dedicated proxy/group",c.Outbound) }
+ return nil
+}
+
+// An older API client can change network or selected mode without wiping the
+// configured WAN associations. An explicitly supplied [] removes them.
+func tproxyInheritWANOptions(c, old TProxySettings) TProxySettings {
+ if c.WANOptions==nil { c.WANOptions=slices.Clone(old.WANOptions) }
+ return c
+}
+
 func tproxyConfig(s State) TProxySettings {
 	if s.TProxy == nil {
 		return TProxySettings{}
 	}
 	c := *s.TProxy
 	c.Clients = append([]string(nil), c.Clients...)
+	c.WANOptions = slices.Clone(c.WANOptions)
 	return c
 }
 
@@ -177,10 +238,14 @@ func (m *CoreManager) tproxyStatus() tproxyView {
 	}
 	v.Networks = networks
 	v.OneArmNetworks = oneArmNetworks
-	m.mu.Lock()
-	items, e := normalizeMihomoOutbounds(m.state.Outbounds)
-	m.mu.Unlock()
-	if e == nil { for _, item := range items { if tproxyTargetAllowed(item.Name,items) { v.Outbounds = append(v.Outbounds,item.Name) } } }
+	// In mapped/one-arm mode the view contains only provisioned interface
+ // options. Do not even send the subscription's individual node list.
+ if len(c.WANOptions)==0 && !c.OneArm {
+  m.mu.Lock()
+  items, e := normalizeMihomoOutbounds(m.state.Outbounds)
+  m.mu.Unlock()
+  if e == nil { for _, item := range items { if tproxyTargetAllowed(item.Name,items) { v.Outbounds = append(v.Outbounds,item.Name) } } }
+ }
 	if c.Interface != "" {
 		v.Clients = tproxyClients(c.Interface)
 		v.ClientInterface = c.Interface
@@ -247,16 +312,19 @@ func (m *CoreManager) tproxySetConfig(c TProxySettings) error {
 }
 
 func (m *CoreManager) applyTProxy(c TProxySettings) error {
-	c, err := normalizeTProxySettings(c)
-	if err != nil {
-		return err
-	}
-	if err = tproxySupported(); err != nil {
-		return err
-	}
-	m.coreLifecycle.Lock()
-	defer m.coreLifecycle.Unlock()
-	old := m.tproxySnapshot()
+	if err := tproxySupported(); err != nil { return err }
+ m.coreLifecycle.Lock()
+ defer m.coreLifecycle.Unlock()
+ old := m.tproxySnapshot()
+ c,err := normalizeTProxySettings(tproxyInheritWANOptions(c,old))
+ if err != nil { return err }
+ if c.Enabled || !slices.Equal(c.WANOptions,old.WANOptions) {
+  m.mu.Lock()
+  items,e:=normalizeMihomoOutbounds(m.state.Outbounds)
+  m.mu.Unlock()
+  if e!=nil { return e }
+  if e=validateTProxyPolicy(c,items);e!=nil { return e }
+ }
 	if old.Enabled && c.Enabled && old.Interface != c.Interface {
 		return fmt.Errorf("disable TProxy before switching LAN interfaces")
 	}

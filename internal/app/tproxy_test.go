@@ -112,3 +112,55 @@ func TestTProxyOneArmAndDedicatedOutbound(t *testing.T) {
  c.Outbound="Auto";s.Outbounds[2].Proxies=[]string{"Beeline","DIRECT"};if _,err=renderStateConfig(s);err==nil{t.Fatal("accepted direct fallback")}
  c.Outbound="";if _,err=renderStateConfig(s);err!=nil{t.Fatal("legacy routing rejected",err)}
 }
+
+
+func TestTProxyWANOptions(t *testing.T) {
+ c:=TProxySettings{Enabled:true,Interface:"eth0",Subnet:"192.168.1.0/24",OneArm:true,Gateway:"192.168.1.1",Outbound:"auto0",
+ WANOptions:[]TProxyWANOption{
+  {Interface:"eth0",Mode:"manual",Outbound:"manual0"},
+  {Interface:"eth1",Mode:"manual",Outbound:"manual1"},
+  {Interface:"eth0",Mode:"auto-primary",Outbound:"auto0"},
+  {Interface:"eth1",Mode:"auto-primary",Outbound:"auto1"},
+ }}
+ items:=[]MihomoOutbound{
+  {ID:"node0",Name:"manual0",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1085,UDP:true},
+  {ID:"node1",Name:"manual1",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1086,UDP:true},
+  {ID:"auto0",Name:"auto0",Kind:"group",Type:"fallback",Proxies:[]string{"manual0","manual1"}},
+  {ID:"auto1",Name:"auto1",Kind:"group",Type:"fallback",Proxies:[]string{"manual1","manual0"}},
+  {ID:"noise",Name:"unrelated subscription",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1111},
+ }
+ s:=defaultState();s.TProxy=&c;s.Outbounds=items
+ s.Inbounds=[]Inbound{{Name:"Tailscale",Type:"http",Enabled:true,Listen:"127.0.0.1",Port:2091,Proxy:"manual0"}}
+ data, err:=renderStateConfig(s)
+ if err!=nil {t.Fatal(err)}
+ if !strings.Contains(string(data),"proxy: \"auto0\"") && !strings.Contains(string(data),"proxy: auto0") {t.Fatal("WAN mode not rendered")}
+ if !strings.Contains(string(data),"proxy: \"manual0\"") && !strings.Contains(string(data),"proxy: manual0") {t.Fatal("other inbound changed")}
+ raw,err:=json.Marshal(c);if err!=nil{t.Fatal(err)}
+ var saved TProxySettings;if err=json.Unmarshal(raw,&saved);err!=nil || len(saved.WANOptions)!=4 || saved.Outbound!="auto0" {t.Fatalf("settings not persisted: %+v %v",saved,err)}
+ inherited:=tproxyInheritWANOptions(TProxySettings{Outbound:"auto1"},saved)
+ if len(inherited.WANOptions)!=4 || inherited.Outbound!="auto1" {t.Fatal("older request lost mapping")}
+ inherited.WANOptions[0].Outbound="changed"
+ if saved.WANOptions[0].Outbound!="manual0" {t.Fatal("aliased saved options")}
+ cleared:=tproxyInheritWANOptions(TProxySettings{WANOptions:[]TProxyWANOption{}},saved)
+ if len(cleared.WANOptions)!=0 {t.Fatal("explicit clear ignored")}
+ for _,mutate:=range []func(*TProxySettings){
+  func(x *TProxySettings){x.Outbound="unrelated subscription"},
+  func(x *TProxySettings){x.Outbound=""},
+  func(x *TProxySettings){x.WANOptions[1].Interface="eth0"},
+  func(x *TProxySettings){x.WANOptions[1].Outbound="manual0"},
+  func(x *TProxySettings){x.WANOptions[1].Interface="tailscale0"},
+  func(x *TProxySettings){x.WANOptions[1].Mode="wrong"},
+ }{
+  bad:=c;bad.WANOptions=append([]TProxyWANOption(nil),c.WANOptions...);mutate(&bad)
+  if _,err:=normalizeTProxySettings(bad);err==nil{t.Errorf("accepted invalid WAN mapping: %+v",bad)}
+ }
+ for _,bad:=range []MihomoOutbound{
+  {ID:"bad",Name:"auto0",Kind:"group",Type:"fallback",Proxies:[]string{"manual1","manual0"}},
+  {ID:"bad",Name:"auto0",Kind:"group",Type:"select",Proxies:[]string{"manual0","manual1"}},
+  {ID:"bad",Name:"auto0",Kind:"group",Type:"fallback",Proxies:[]string{"manual0","unrelated subscription"}},
+  {ID:"bad",Name:"auto0",Kind:"group",Type:"fallback",Proxies:[]string{"manual0","DIRECT"}},
+ }{
+  altered:=append([]MihomoOutbound(nil),items...);altered[2]=bad
+  if err:=validateTProxyPolicy(c,altered);err==nil{t.Errorf("accepted invalid automatic mode: %+v",bad)}
+ }
+}

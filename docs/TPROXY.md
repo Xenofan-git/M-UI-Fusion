@@ -78,3 +78,44 @@ advertisements if all client traffic must use VPN. Traffic sent directly by
 clients to the modem never reaches M-UI. TProxy outbound selects an existing
 VPN/group solely for the transparent listener; Global rules preserves legacy
 routing. Configure WAN bindings and prioritized fallback groups separately.
+
+
+### Режимы WAN по интерфейсам / WAN interface modes
+
+Для одноинтерфейсной схемы можно явно назначить существующие выходы каждому
+физическому интерфейсу через `/api/tproxy` (авторизованный JSON POST). В
+поле `wanOptions` задаются пары `{interface, mode, outbound}`, где
+`mode` — `manual` или `auto-primary`. Например:
+
+```json
+[
+  {"interface":"eth0","mode":"manual","outbound":"VPN eth0"},
+  {"interface":"eth1","mode":"manual","outbound":"VPN eth1"},
+  {"interface":"eth0","mode":"auto-primary","outbound":"Auto eth0"},
+  {"interface":"eth1","mode":"auto-primary","outbound":"Auto eth1"}
+]
+```
+
+Сначала создайте VPN-выходы или группы, закреплённые за нужными каналами,
+и fallback-группы с ручным выходом соответствующего интерфейса первым.
+Каждый автоматический fallback должен содержать не менее двух настроенных
+ручных выходов. Сопоставление не меняет системную маршрутизацию модемов;
+оно позволяет выбрать режим только для клиентов TProxy. При заполненном
+сопоставлении в списке панели отображаются исключительно варианты WAN
+по интерфейсам, без отдельных серверов подписки. Старый клиент API,
+не передающий `wanOptions`, сохраняет уже настроенное сопоставление;
+для его удаления передайте пустой массив и выберите допустимый выход.
+В старой одноинтерфейсной конфигурации без сопоставления сохраняется
+ранее выбранный выход; список узлов не показывается.
+
+In a single-cable setup, provide explicit interface/mode/outbound associations
+through the authenticated JSON POST `/api/tproxy`. Each manual option refers
+to an existing non-direct VPN/group; each auto-primary option refers to a
+fallback group whose first member is that interface's manual option and
+whose remaining members are other configured manual options. The WAN
+association only selects the dedicated TProxy listener's outbound; configure
+the actual interface bindings separately. Once provisioned, the UI shows only
+interface modes, never individual subscription servers. Older API clients
+that omit `wanOptions` retain the saved mapping; an explicit empty array
+clears it. A legacy one-arm configuration without a mapping keeps its saved
+outbound and shows a setup hint rather than the subscription's node list.

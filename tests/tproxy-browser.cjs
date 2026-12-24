@@ -12,13 +12,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const page=await browser.newPage({viewport:{width,height:900}});
  await page.setContent('<div id="crumb"></div>'+nav+section.replace('class="view"','class="view active"'));
  await page.addScriptTag({content:`
- window.muiGetAppliedLang=()=> 'ru';
+ window.lang='ru';window.muiGetAppliedLang=()=>window.lang;
  window.muiConfirm=async()=>true;
  window.requests=[];
+ window.cfg={enabled:false,interface:"wlan0",subnet:"10.42.6.0/24",clients:[]};
  window.api=async(path,opts)=>{
-   const cfg=opts?.body?JSON.parse(opts.body):{enabled:false,interface:"wlan0",subnet:"10.42.6.0/24",clients:[]};
-   if(opts?.body)requests.push(cfg);
-   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],outbounds:["Beeline","MTS","Auto"],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
+   if(opts?.body){window.cfg=JSON.parse(opts.body);requests.push(window.cfg);}
+   const cfg=window.cfg;
+   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],outbounds:["Beeline","MTS","Auto","subscription-server-001","subscription-server-002"],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
  };
  `});
  await page.addScriptTag({content:fs.readFileSync('web/tproxy.js','utf8')});
@@ -35,13 +36,29 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert.match(await page.locator('#tproxy-status').textContent(),/Выключен/);
  assert.equal(await page.evaluate(()=>requests[1].enabled),false);
  await page.locator('#tproxy-onearm').check();
- await page.locator('#tproxy-network').selectOption("0");
- await page.locator('#tproxy-scope').selectOption("all");
- await page.locator('#tproxy-outbound').selectOption("Auto");
+ assert.equal(await page.locator('#tproxy-outbound option').count(),1);
+ assert.match(await page.locator('#tproxy-outbound-help').textContent(),/ещё не настроено/);
+ assert.match(await page.locator('#tproxy-outbound option').textContent(),/WAN не настроен/);
+ const mapping=[
+  {interface:'eth0',mode:'manual',outbound:'Manual A'},
+  {interface:'eth1',mode:'manual',outbound:'Manual B'},
+  {interface:'eth0',mode:'auto-primary',outbound:'Auto A'},
+  {interface:'eth1',mode:'auto-primary',outbound:'Auto B'},
+ ];
+ await page.evaluate(m=>{window.cfg={enabled:false,interface:'eth0',subnet:'192.168.1.0/24',oneArm:true,gateway:'192.168.1.1',outbound:'Auto A',clients:[],wanOptions:m};},mapping);
+ await page.evaluate(()=>MUITProxy.load());
+ assert.deepEqual(await page.locator('#tproxy-outbound option').allTextContents(),['Только eth0','Только eth1','Автоматически (eth0 основной)','Автоматически (eth1 основной)']);
+ assert.equal(await page.locator('#tproxy-outbound').inputValue(),'Auto A');
+ await page.locator('#tproxy-outbound').selectOption("Auto B");
  await page.locator('#tproxy-apply').click();
- assert.deepEqual(await page.evaluate(()=>requests[2]),{enabled:true,interface:'eth0',subnet:'192.168.1.0/24',clients:[],oneArm:true,gateway:'192.168.1.1',outbound:'Auto'});
+ assert.deepEqual(await page.evaluate(()=>requests[2]),{enabled:true,interface:'eth0',subnet:'192.168.1.0/24',clients:[],oneArm:true,gateway:'192.168.1.1',outbound:'Auto B',wanOptions:mapping});
  assert(await page.locator('#tproxy-onearm').isChecked());
- assert.equal(await page.locator('#tproxy-outbound').inputValue(),"Auto");
+ await page.evaluate(()=>MUITProxy.load());
+ assert.equal(await page.locator('#tproxy-outbound').inputValue(),"Auto B");
+ await page.evaluate(()=>{window.lang="en";window.dispatchEvent(new Event("mui-langchange"));});
+ assert.deepEqual(await page.locator('#tproxy-outbound option').allTextContents(),['Only eth0','Only eth1','Automatic (eth0 preferred)','Automatic (eth1 preferred)']);
+ await page.locator('#tproxy-disable').click();
+ assert.deepEqual((await page.evaluate(()=>requests[3])).wanOptions,mapping);
  await page.close();console.log('PASS TProxy settings, selection, enable/disable '+width);
  }
  // Actual dialog component, all panel styles in document order, no network calls.

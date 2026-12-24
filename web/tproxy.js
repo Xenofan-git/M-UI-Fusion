@@ -26,14 +26,14 @@
       apply:["Включить / применить","Enable / apply"],disable:["Отключить","Disable"],refresh:["Обновить","Refresh"]
     };
     for (const [id, text] of Object.entries(items)) if (el(id)) el(id).textContent = tr(...text);
-    if(el("outbound").options[0]) el("outbound").options[0].textContent=tr("Общие правила","Global rules");
+
     el("scope").options[0].textContent=tr("Все клиенты","All clients");
     el("scope").options[1].textContent=tr("Выбранные клиенты","Selected clients");
   }
   function status(message) {el("status").textContent = message;}
   function actionButtons() {
     const supported = view?.supported === true;
-    el("apply").disabled=busy || !supported || !el("network").value || (el("scope").value==="selected" && chosen.size===0);
+    el("apply").disabled=busy || !supported || !el("network").value || (el("scope").value==="selected" && chosen.size===0) || ((view?.config?.wanOptions||[]).length>0 && !el("outbound").value);
     el("disable").disabled=busy || !supported || !view?.config?.enabled;
     el("network").disabled=busy || !supported;
     el("onearm").disabled=busy || !supported;
@@ -84,16 +84,45 @@
     });
     actionButtons();
   }
+  function renderOutboundOptions(selected="") {
+    const outbound=el("outbound");outbound.replaceChildren();
+    const mappings=view?.config?.wanOptions||[];
+    const add=(value,text,disabled=false)=>{
+      const op=document.createElement("option");op.value=value;op.textContent=text;op.disabled=disabled;outbound.append(op);
+    };
+    if(mappings.length){
+      el("outbound-label").textContent=tr("Режим WAN","WAN mode");
+      el("outbound-help").textContent=tr("Только для клиентов TProxy. В автоматическом режиме указанный интерфейс является основным.","TProxy clients only. In automatic mode the indicated interface is preferred.");
+      if(!mappings.some(o=>o.outbound===selected))add("",tr("Выбрать режим WAN","Select WAN mode"),true);
+      for(const o of mappings){
+        const label=o.mode==="manual"?tr("Только ","Only ")+o.interface:tr("Автоматически (","Automatic (")+o.interface+tr(" основной)"," preferred)");
+        add(o.outbound,label);
+      }
+    }else if(el("onearm").checked){
+      el("outbound-label").textContent=tr("Режим WAN","WAN mode");
+      el("outbound-help").textContent=tr("Соответствие интерфейсов и WAN-режимов ещё не настроено. Сохранённый выход остаётся доступен.","Interface-to-WAN-mode mapping is not configured. The saved outbound remains available.");
+      const saved=view?.config?.outbound||"";
+      // A pre-mapping installation remains usable but cannot expose a long
+      // subscription node list in the single-cable gateway selector.
+      if(saved){add(saved,tr("Сохранённый выход: ","Saved outbound: ")+saved);selected=saved;}
+      else {add("",tr("Общие правила (WAN не настроен)","Global rules (WAN not configured)"));selected="";}
+    }else{
+      el("outbound-label").textContent=tr("Выход TProxy","TProxy outbound");
+      el("outbound-help").textContent=tr("VPN или балансировщик для клиентов, независимо от других входов. Общие правила сохраняют прежнее поведение.","VPN or policy group for clients only, independent of other inbounds. Global rules preserve legacy behavior.");
+      add("",tr("Общие правила","Global rules"));
+      for(const name of view?.outbounds||[])add(name,name);
+      if(selected && !(view?.outbounds||[]).includes(selected))add(selected,selected+" ("+tr("недоступен","unavailable")+")");
+    }
+    outbound.value=selected;
+    if(mappings.length && !mappings.some(o=>o.outbound===selected))outbound.value="";
+    actionButtons();
+  }
   function render(v) {
     view=v;labels();
     const c=v.config||{};
     el("onearm").checked=c.oneArm===true;
     renderNetworkOptions(c);
-    const outbound=el("outbound");outbound.replaceChildren();
-    const global=document.createElement("option");global.value="";global.textContent=tr("Общие правила","Global rules");outbound.append(global);
-    for(const name of v.outbounds||[]) {const op=document.createElement("option");op.value=name;op.textContent=name;outbound.append(op);}
-    if(c.outbound && !(v.outbounds||[]).includes(c.outbound)){const op=document.createElement("option");op.value=c.outbound;op.textContent=c.outbound+" ("+tr("недоступен","unavailable")+")";outbound.append(op);}
-    outbound.value=c.outbound||"";
+    renderOutboundOptions(c.outbound||"");
     chosen=new Set(c.clients||[]);loadedNetwork=v.clientInterface||null;
     el("scope").value=chosen.size?"selected":"all";
     el("port").value=String(v.port||17893);
@@ -113,10 +142,11 @@
   async function change(enabled) {
     if(busy||!view?.supported)return;
     const n=selection();const c=view.config||{};
-    if(enabled && (!n||(el("scope").value==="selected" && !chosen.size)))return;
+    if(enabled && (!n||(el("scope").value==="selected" && !chosen.size)||((c.wanOptions||[]).length && !el("outbound").value)))return;
     const input={enabled,interface:n?.interface||c.interface||"",subnet:n?.subnet||c.subnet||"",clients:el("scope").value==="selected"?Array.from(chosen):[]};
     if(el("onearm").checked||(!enabled&&c.oneArm)){input.oneArm=true; input.gateway=n?.gateway||c.gateway||"";}
     if(el("outbound").value)input.outbound=el("outbound").value;
+    if(Array.isArray(c.wanOptions))input.wanOptions=c.wanOptions;
     if(enabled&&input.oneArm&&!await muiConfirm(tr("Один кабель LAN/WAN: подтвердите, что клиенты используют IP M-UI как шлюз, а ICMP redirect отключён. Трафик самого модема не перехватывается.","Single-cable mode: confirm clients use the M-UI host as gateway and ICMP redirects are disabled. The modem’s own traffic is not intercepted.")))return;
     if(!await muiConfirm(enabled?tr("Применить TProxy к выбранной локальной сети? При первом включении Mihomo кратковременно перезапустится. При отказе прокси внешний трафик выбранных клиентов блокируется.","Apply TProxy to this LAN? Mihomo restarts briefly on first activation. If the proxy fails, the selected clients' external traffic is blocked."):tr("Отключить TProxy? Клиенты снова будут использовать обычный шлюз.","Disable TProxy? Clients will use the ordinary gateway again.")))return;
     busy=true;actionButtons();
@@ -132,9 +162,10 @@
       if(selection()?.interface===n.interface){view.clients=v.clients||[];loadedNetwork=v.clientInterface||null;renderClients();}
     } catch(e){status(e.message);}
   };
-  el("onearm").onchange=()=>{chosen.clear();loadedNetwork=null;renderNetworkOptions();renderClients();};
+  el("onearm").onchange=()=>{chosen.clear();loadedNetwork=null;renderNetworkOptions();renderOutboundOptions(view?.config?.outbound||"");renderClients();};
+  el("outbound").onchange=actionButtons;
   el("scope").onchange=renderClients;
-  window.addEventListener("mui-langchange",()=>{labels();renderClients();});
+  window.addEventListener("mui-langchange",()=>{const selected=el("outbound").value;labels();renderOutboundOptions(selected);renderClients();});
   window.MUITProxy={load};
   labels();
 })();
