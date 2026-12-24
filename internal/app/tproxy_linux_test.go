@@ -30,6 +30,17 @@ func TestTProxyRulesAreScoped(t *testing.T) {
 	}
 }
 
+func TestTProxyOneArmRules(t *testing.T) {
+ c:=TProxySettings{Enabled:true,Interface:"eth0",Subnet:"192.168.1.0/24",OneArm:true,Gateway:"192.168.1.1"}
+ r:=tproxyRules(c,false)
+ for _,want:=range []string{`iifname "eth0" ip saddr 192.168.1.0/24 ip saddr != 192.168.1.1 jump intercept`,`iifname "eth0" ip saddr 192.168.1.0/24 meta nfproto ipv4 jump guard4`,`fib daddr type local return`,`ip daddr @local4 return`,`counter drop`} {
+  if !strings.Contains(r,want) {t.Errorf("missing %q",want)}
+ }
+ if strings.Contains(r,"hook output") || strings.Contains(r,"flush ruleset") {t.Fatal("unexpected host rule")}
+ c.OneArm=false
+ if strings.Contains(tproxyRules(c,false),"ip saddr !=") {t.Fatal("legacy rules modified")}
+}
+
 // Runs only inside the disposable native Linux network namespace prepared by
 // tests/tproxy-netns.sh. It does not touch interfaces or rules of the host.
 func TestTProxyIsolatedRealMihomo(t *testing.T) {
@@ -51,6 +62,13 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
 	m.state.Settings.CorePath = core
 	m.state.Settings.APIAddress = "127.0.0.1:29093"
 	m.state.RoutingRules = []MihomoRoutingRule{{Type: "MATCH", Target: "DIRECT"}}
+ oneArm:=os.Getenv("MUI_TPROXY_ONEARM")=="1"
+ if oneArm {
+  m.state.Outbounds=[]MihomoOutbound{{ID:"fixture",Name:"test-exit",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true}}
+  // Deliberately reject the ordinary routing policy. Both TCP and UDP can
+  // succeed only if the TProxy listener uses its dedicated outbound.
+  m.state.RoutingRules=[]MihomoRoutingRule{{Type:"MATCH",Target:"REJECT"}}
+ }
 	if err := m.saveLocked(); err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +77,10 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
 	}
 	defer m.stopCore()
 	c := TProxySettings{Enabled: true, Interface: "lablan", Subnet: "10.77.44.0/24"}
+ if oneArm {
+  if err:=tproxyValidateNetwork(c);err==nil {t.Fatal("WAN permitted without explicit opt-in")}
+  c.OneArm,c.Gateway,c.Outbound=true,"10.77.44.254","test-exit"
+ }
 	defer func() { c.Enabled = false; _ = m.applyTProxy(c) }()
 	probe := func(proto string, want bool) {
 		script := `import socket,sys

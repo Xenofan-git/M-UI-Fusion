@@ -55,68 +55,55 @@ func tproxySupported() error {
 	return nil
 }
 
-func tproxyNetworks() ([]tproxyNetwork, error) {
-	if err := tproxySupported(); err != nil {
-		return nil, err
-	}
-	out, err := tproxyCmd("", "ip", "-j", "-4", "route", "show", "table", "all", "default")
-	if err != nil {
-		return nil, err
-	}
-	var routes []struct {
-		Dev string `json:"dev"`
-	}
-	if err = json.Unmarshal(out, &routes); err != nil {
-		return nil, fmt.Errorf("cannot identify the system uplink")
-	}
-	// Protect all default-route interfaces, plus every excluded VPN type.
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		return nil, err
-	}
-	result := []tproxyNetwork{}
-	for _, i := range ifaces {
-		if !validTProxyInterface(i.Name) || i.Flags&net.FlagUp == 0 || len(i.HardwareAddr) != 6 {
-			continue
-		}
-		if slices.ContainsFunc(routes, func(r struct {
-			Dev string `json:"dev"`
-		}) bool {
-			return r.Dev == i.Name
-		}) {
-			continue
-		}
-		addrs, e := i.Addrs()
-		if e != nil {
-			continue
-		}
-		for _, a := range addrs {
-			p, e := netip.ParsePrefix(a.String())
-			if e != nil || !p.Addr().Is4() {
-				continue
-			}
-			c := TProxySettings{Enabled: true, Interface: i.Name, Subnet: p.Masked().String()}
-			if _, e := normalizeTProxySettings(c); e != nil {
-				continue
-			}
-			result = append(result, tproxyNetwork{i.Name, p.Masked().String(), p.Addr().String()})
-		}
-	}
-	return result, nil
+func tproxyNetworks() ([]tproxyNetwork, []tproxyNetwork, error) {
+ if err := tproxySupported(); err != nil { return nil,nil,err }
+ out, err := tproxyCmd("", "ip", "-j", "-4", "route", "show", "table", "all", "default")
+ if err != nil { return nil,nil,err }
+ var routes []struct { Dev string `json:"dev"`; Gateway string `json:"gateway"` }
+ if err = json.Unmarshal(out,&routes); err != nil { return nil,nil,fmt.Errorf("cannot identify the system uplink") }
+ ifaces, err := net.Interfaces()
+ if err != nil { return nil,nil,err }
+ result, shared := []tproxyNetwork{}, []tproxyNetwork{}
+ for _, i := range ifaces {
+  if !validTProxyInterface(i.Name) || i.Flags&net.FlagUp==0 || len(i.HardwareAddr)!=6 { continue }
+  uplink := false
+  gateways := map[string]bool{}
+  for _, r := range routes { if r.Dev == i.Name { uplink=true; if r.Gateway!="" { gateways[r.Gateway]=true } } }
+  addrs, e := i.Addrs(); if e!=nil { continue }
+  for _, a := range addrs {
+   p,e := netip.ParsePrefix(a.String()); if e!=nil || !p.Addr().Is4() { continue }
+   c:=TProxySettings{Enabled:true, Interface:i.Name, Subnet:p.Masked().String()}
+   if _,e:=normalizeTProxySettings(c); e!=nil { continue }
+   n:=tproxyNetwork{Interface:i.Name,Subnet:p.Masked().String(),Address:p.Addr().String()}
+   if !uplink { result=append(result,n); continue }
+   // Shared mode accepts only an unambiguous on-link IPv4 next hop.
+   if len(gateways)!=1 { continue }
+   for g:=range gateways {
+    c.OneArm,c.Gateway=true,g
+    if _,e=normalizeTProxySettings(c);e==nil && g!=n.Address { n.Gateway=g; shared=append(shared,n) }
+   }
+  }
+ }
+ return result,shared,nil
 }
 
 func tproxyValidateNetwork(c TProxySettings) error {
-	if _, err := normalizeTProxySettings(c); err != nil {
-		return err
-	}
-	nets, err := tproxyNetworks()
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(nets, func(n tproxyNetwork) bool { return n.Interface == c.Interface && n.Subnet == c.Subnet }) {
-		return fmt.Errorf("interface/subnet is not an active private LAN or it is the system uplink")
-	}
-	return nil
+ if _, err:=normalizeTProxySettings(c);err!=nil { return err }
+ nets,shared,err:=tproxyNetworks(); if err!=nil { return err }
+ if !c.OneArm {
+  if !slices.ContainsFunc(nets,func(n tproxyNetwork)bool{return n.Interface==c.Interface&&n.Subnet==c.Subnet}) { return fmt.Errorf("interface/subnet is not an active private LAN or it is the system uplink") }
+  return nil
+ }
+ matching:=slices.ContainsFunc(shared,func(n tproxyNetwork)bool{return n.Interface==c.Interface&&n.Subnet==c.Subnet&&n.Gateway==c.Gateway})
+ // Link loss may temporarily remove its default route. Retain interception
+ // on the configured directly connected LAN while the WAN is unavailable.
+ matching = matching || slices.ContainsFunc(nets,func(n tproxyNetwork)bool{return n.Interface==c.Interface&&n.Subnet==c.Subnet&&n.Address!=c.Gateway})
+ if !matching { return fmt.Errorf("one-arm interface/subnet/gateway does not match the private LAN") }
+ for _, iface:= range []string{"all",c.Interface} {
+  v,e:=os.ReadFile("/proc/sys/net/ipv4/conf/"+iface+"/send_redirects")
+  if e!=nil || strings.TrimSpace(string(v))!="0" { return fmt.Errorf("one-arm requires IPv4 send_redirects=0 for all and selected interface") }
+ }
+ return nil
 }
 
 func tproxyClients(iface string) []tproxyClient {
@@ -295,9 +282,13 @@ func tproxyRules(c TProxySettings, replace bool) string {
 	if len(c.Clients) > 0 {
 		scope += " ether saddr { " + strings.Join(c.Clients, ", ") + " }"
 	}
-	fmt.Fprintf(&b, " chain preroute { type filter hook prerouting priority mangle; policy accept;\n  %s ip saddr %s jump intercept\n }\n", scope, c.Subnet)
+	ipv4scope := scope + " ip saddr " + c.Subnet
+	if c.OneArm { ipv4scope += " ip saddr != " + c.Gateway }
+	fmt.Fprintf(&b, " chain preroute { type filter hook prerouting priority mangle; policy accept;\n  %s jump intercept\n }\n", ipv4scope)
 	fmt.Fprintf(&b, " chain intercept {\n  fib daddr type local return\n  ip daddr @local4 return\n  meta l4proto { tcp, udp } tproxy ip to 127.0.0.1:%d meta mark set meta mark | %s counter accept\n }\n", tproxyPort, tproxyMark)
-	fmt.Fprintf(&b, " chain forward_guard { type filter hook forward priority -5; policy accept;\n  %s meta nfproto ipv6 counter drop\n  %s meta nfproto ipv4 jump guard4\n }\n", scope, scope)
+	guard4scope := scope
+	if c.OneArm { guard4scope = scope + " ip saddr " + c.Subnet }
+	fmt.Fprintf(&b, " chain forward_guard { type filter hook forward priority -5; policy accept;\n  %s meta nfproto ipv6 counter drop\n  %s meta nfproto ipv4 jump guard4\n }\n", scope, guard4scope)
 	// Fail closed for external forwarding if TProxy is not ready or a
 	// protocol cannot be intercepted. Local LAN/Tailnet remains reachable.
 	fmt.Fprint(&b, " chain guard4 {\n  ip daddr @local4 return\n  counter drop\n }\n}\n")
@@ -375,6 +366,8 @@ func tproxyVerifyHost(c TProxySettings) error {
 	if !strings.Contains(string(out), fmt.Sprintf("iifname %q", c.Interface)) || !strings.Contains(string(out), c.Subnet) {
 		return fmt.Errorf("TProxy firewall does not match the selected LAN")
 	}
+	if c.OneArm && !strings.Contains(string(out), "ip saddr != "+c.Gateway) { return fmt.Errorf("one-arm gateway exclusion is missing") }
+	if !c.OneArm && strings.Contains(string(out), "ip saddr !=") { return fmt.Errorf("one-arm gateway exclusion unexpectedly active") }
 	if len(c.Clients) == 0 && strings.Contains(string(out), "ether saddr") {
 		return fmt.Errorf("TProxy client scope differs")
 	}

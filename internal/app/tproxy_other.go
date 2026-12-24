@@ -5,7 +5,7 @@ package app
 import "fmt"
 
 func tproxySupported() error                     { return fmt.Errorf("TProxy host management requires native Linux") }
-func tproxyNetworks() ([]tproxyNetwork, error)   { return nil, tproxySupported() }
+func tproxyNetworks() ([]tproxyNetwork, []tproxyNetwork, error) { return nil, nil, tproxySupported() }
 func tproxyClients(string) []tproxyClient        { return nil }
 func tproxyValidateNetwork(TProxySettings) error { return tproxySupported() }
 func tproxyListenerReady(int) bool               { return false }

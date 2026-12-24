@@ -2855,7 +2855,12 @@ func renderStateConfig(state State) ([]byte, error) {
 		if reserved := reservedPanelPortConflict(state.Settings, "127.0.0.1", tproxyPort); reserved != "" {
 			return nil, fmt.Errorf("reserved TProxy port conflicts with %s", reserved)
 		}
-		listeners = append(listeners, map[string]any{"name": tproxyListenerName, "type": "tproxy", "listen": "127.0.0.1", "port": tproxyPort, "udp": true})
+		listener := map[string]any{"name": tproxyListenerName, "type": "tproxy", "listen": "127.0.0.1", "port": tproxyPort, "udp": true}
+  if tproxy.Outbound != "" {
+   if !tproxyTargetAllowed(tproxy.Outbound, outbounds) { return nil, fmt.Errorf("TProxy outbound %q is missing or can bypass the VPN; select a dedicated proxy/group", tproxy.Outbound) }
+   listener["proxy"]=tproxy.Outbound
+  }
+  listeners = append(listeners, listener)
 	}
 	config["listeners"] = listeners
 	data, err := marshalYAML(config)

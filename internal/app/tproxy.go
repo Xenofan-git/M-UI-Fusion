@@ -20,12 +20,16 @@ type TProxySettings struct {
 	Interface string   `json:"interface"`
 	Subnet    string   `json:"subnet"`
 	Clients   []string `json:"clients"` // optional MAC address allowlist; empty means all
+	OneArm bool `json:"oneArm,omitempty"` // explicit opt-in: shared LAN and uplink
+	Gateway string `json:"gateway,omitempty"` // private next-hop, excluded from client scope
+	Outbound string `json:"outbound,omitempty"` // optional dedicated proxy/group for this listener
 }
 
 type tproxyNetwork struct {
 	Interface string `json:"interface"`
 	Subnet    string `json:"subnet"`
 	Address   string `json:"address"`
+	Gateway string `json:"gateway,omitempty"`
 }
 
 type tproxyClient struct {
@@ -36,6 +40,8 @@ type tproxyClient struct {
 type tproxyView struct {
 	Config          TProxySettings  `json:"config"`
 	Networks        []tproxyNetwork `json:"networks"`
+	OneArmNetworks []tproxyNetwork `json:"oneArmNetworks"`
+	Outbounds []string `json:"outbounds"`
 	Clients         []tproxyClient  `json:"clients"`
 	ClientInterface string          `json:"clientInterface"`
 	Supported       bool            `json:"supported"`
@@ -60,6 +66,11 @@ func validTProxyInterface(name string) bool {
 }
 
 func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
+	c.Outbound = strings.TrimSpace(c.Outbound)
+	if len(c.Outbound)>128 || strings.ContainsAny(c.Outbound, ",\r\n") {
+		return c, fmt.Errorf("invalid TProxy outbound name")
+	}
+	if !c.OneArm { c.Gateway = "" }
 	if !c.Enabled {
 		// Preserve the previous selection for convenient later activation.
 		if c.Interface == "" && c.Subnet == "" {
@@ -82,6 +93,12 @@ func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
 	if !netip.AddrFrom4([4]byte{byte(last >> 24), byte(last >> 16), byte(last >> 8), byte(last)}).IsPrivate() {
 		return c, fmt.Errorf("LAN subnet must be private")
 	}
+	if c.OneArm {
+		g, err := netip.ParseAddr(c.Gateway)
+		if err != nil || !g.Is4() || !p.Contains(g) || g == p.Addr() || g.As4() == [4]byte{byte(last>>24),byte(last>>16),byte(last>>8),byte(last)} {
+			return c, fmt.Errorf("one-arm mode requires a unicast IPv4 gateway in the selected LAN subnet")
+		}
+	}
 	if len(c.Clients) > 128 {
 		return c, fmt.Errorf("too many selected devices")
 	}
@@ -98,6 +115,36 @@ func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
 	slices.Sort(clients)
 	c.Clients = clients
 	return c, nil
+}
+
+// Explicit outbound selection must not silently use a built-in direct path.
+// Group membership is checked transitively; unknown, direct and implicit/provider
+// groups are not offered for the dedicated gateway route.
+func tproxyTargetAllowed(name string, items []MihomoOutbound) bool {
+ byName := map[string]MihomoOutbound{}
+ for _, item := range items { byName[item.Name] = item }
+ visiting := map[string]bool{}
+ accepted := map[string]bool{}
+ var visit func(string) bool
+ visit = func(n string) bool {
+  if accepted[n] { return true }
+  item, ok := byName[n]
+  if !ok || visiting[n] || item.Type == "direct" { return false }
+  visiting[n] = true
+  defer delete(visiting,n)
+  if item.Kind == "group" {
+   if len(item.Proxies)==0 { return false }
+   if item.Native != nil {
+    for _, k := range []string{"use","include-all","include-all-proxies","include-all-providers"} {
+     if v, found := item.Native[k]; found && fmt.Sprint(v) != "false" && fmt.Sprint(v) != "" && v != nil { return false }
+    }
+   }
+   for _, member := range item.Proxies { if !visit(member) { return false } }
+  } else if item.Kind != "proxy" { return false }
+  accepted[n] = true
+  return true
+ }
+ return visit(name)
 }
 
 func tproxyConfig(s State) TProxySettings {
@@ -123,12 +170,17 @@ func (m *CoreManager) tproxyStatus() tproxyView {
 		return v
 	}
 	v.Supported = true
-	networks, err := tproxyNetworks()
+	networks, oneArmNetworks, err := tproxyNetworks()
 	if err != nil {
 		v.Reason = err.Error()
 		return v
 	}
 	v.Networks = networks
+	v.OneArmNetworks = oneArmNetworks
+	m.mu.Lock()
+	items, e := normalizeMihomoOutbounds(m.state.Outbounds)
+	m.mu.Unlock()
+	if e == nil { for _, item := range items { if tproxyTargetAllowed(item.Name,items) { v.Outbounds = append(v.Outbounds,item.Name) } } }
 	if c.Interface != "" {
 		v.Clients = tproxyClients(c.Interface)
 		v.ClientInterface = c.Interface
@@ -241,7 +293,7 @@ func (m *CoreManager) applyTProxy(c TProxySettings) error {
 	}
 	// The listener stays the same for interface/client edits. Only restart
 	// when it was not in the running configuration.
-	if !old.Enabled || m.tproxyWaitListener() != nil {
+	if !old.Enabled || old.Outbound != c.Outbound || m.tproxyWaitListener() != nil {
 		err = m.restartCoreManaged()
 		if err == nil {
 			err = m.tproxyWaitListener()
@@ -319,7 +371,7 @@ func (a *App) handleTProxy(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		v := a.manager.tproxyStatus()
-		if iface := r.URL.Query().Get("interface"); iface != "" && slices.ContainsFunc(v.Networks, func(n tproxyNetwork) bool { return n.Interface == iface }) {
+		if iface := r.URL.Query().Get("interface"); iface != "" && (slices.ContainsFunc(v.Networks, func(n tproxyNetwork) bool { return n.Interface == iface }) || slices.ContainsFunc(v.OneArmNetworks, func(n tproxyNetwork) bool { return n.Interface == iface })) {
 			v.Clients = tproxyClients(iface)
 			v.ClientInterface = iface
 		}

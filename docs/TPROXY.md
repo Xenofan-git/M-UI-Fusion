@@ -46,3 +46,35 @@ Disable before an older binary rollback; if necessary stop the panel and
 run `/usr/local/m-ui/m-ui tproxy-stop --data-dir /usr/local/m-ui/data`.
 Imported backups restore the selection disabled. Docker and non-Linux
 platforms are not supported.
+
+
+## Один кабель LAN/WAN / Single-cable LAN/WAN
+
+Используйте только в доверенной локальной сети, когда модем и клиенты
+подключены к одному физическому интерфейсу, но DHCP раздаёт клиентам IP
+устройства M-UI как шлюз. Включите явную опцию «Один кабель LAN/WAN»,
+выберите частный IPv4-интерфейс и его шлюз модема. До применения отключите
+ICMP redirects: `net.ipv4.conf.all.send_redirects=0` и
+`net.ipv4.conf.<interface>.send_redirects=0`, включая постоянную настройку
+при загрузке. M-UI не меняет DHCP, sysctl и системный маршрут модема.
+IPv4-клиенты перехватываются только в выбранной подсети; шлюз модема и
+локальные адреса обходятся. Не допускайте прямой IPv6-маршрут через RA
+модема, если весь клиентский интернет должен идти через VPN. Трафик,
+который клиент отправляет напрямую модему, M-UI не видит.
+«Выход TProxy» назначает выбранный существующий VPN/балансировщик только
+прозрачному входу; «Общие правила» сохраняют прежнюю маршрутизацию.
+При двух WAN создайте отдельные VPN-группы и две fallback-группы с
+разным порядком приоритета. Привязка самих выходов к WAN настраивается
+отдельно; TProxy не заменяет управление шлюзами и DHCP.
+
+Use only on a trusted LAN where clients and the modem share one physical
+interface and DHCP advertises the M-UI host as clients' gateway. Explicitly
+enable Single-cable LAN/WAN and select the private IPv4 network and modem
+gateway. Disable ICMP redirects persistently for both `all` and the chosen
+interface before activation. M-UI does not modify DHCP, sysctls or the modem's
+route. Only the configured IPv4 client subnet is intercepted; local destinations
+and the modem gateway source are excluded. Disable direct IPv6 router
+advertisements if all client traffic must use VPN. Traffic sent directly by
+clients to the modem never reaches M-UI. TProxy outbound selects an existing
+VPN/group solely for the transparent listener; Global rules preserves legacy
+routing. Configure WAN bindings and prioritized fallback groups separately.

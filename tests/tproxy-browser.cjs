@@ -18,7 +18,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  window.api=async(path,opts)=>{
    const cfg=opts?.body?JSON.parse(opts.body):{enabled:false,interface:"wlan0",subnet:"10.42.6.0/24",clients:[]};
    if(opts?.body)requests.push(cfg);
-   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
+   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],outbounds:["Beeline","MTS","Auto"],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
  };
  `});
  await page.addScriptTag({content:fs.readFileSync('web/tproxy.js','utf8')});
@@ -34,6 +34,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.locator('#tproxy-disable').click();
  assert.match(await page.locator('#tproxy-status').textContent(),/Выключен/);
  assert.equal(await page.evaluate(()=>requests[1].enabled),false);
+ await page.locator('#tproxy-onearm').check();
+ await page.locator('#tproxy-network').selectOption("0");
+ await page.locator('#tproxy-scope').selectOption("all");
+ await page.locator('#tproxy-outbound').selectOption("Auto");
+ await page.locator('#tproxy-apply').click();
+ assert.deepEqual(await page.evaluate(()=>requests[2]),{enabled:true,interface:'eth0',subnet:'192.168.1.0/24',clients:[],oneArm:true,gateway:'192.168.1.1',outbound:'Auto'});
+ assert(await page.locator('#tproxy-onearm').isChecked());
+ assert.equal(await page.locator('#tproxy-outbound').inputValue(),"Auto");
  await page.close();console.log('PASS TProxy settings, selection, enable/disable '+width);
  }
  // Actual dialog component, all panel styles in document order, no network calls.

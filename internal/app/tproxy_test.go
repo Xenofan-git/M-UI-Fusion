@@ -85,3 +85,30 @@ func TestTProxyAuthAndContentType(t *testing.T) {
 		t.Fatalf("GET %s", w.Body.String())
 	}
 }
+
+func TestTProxyOneArmAndDedicatedOutbound(t *testing.T) {
+ c:=TProxySettings{Enabled:true,Interface:"eth0",Subnet:"192.168.1.0/24",OneArm:true,Gateway:"192.168.1.1",Outbound:"Auto"}
+ if _,err:=normalizeTProxySettings(c);err!=nil {t.Fatal(err)}
+ for _,gw:=range []string{"","192.168.2.1","192.168.1.0","192.168.1.255","1.1.1.1","192.168.1.1; flush"} {
+  b:=c;b.Gateway=gw;if _,err:=normalizeTProxySettings(b);err==nil{t.Errorf("accepted gateway %q",gw)}
+ }
+ s:=defaultState()
+ s.Outbounds=[]MihomoOutbound{
+  {ID:"one",Name:"Beeline",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1085,UDP:true},
+  {ID:"two",Name:"MTS",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1086,UDP:true},
+  {ID:"three",Name:"Auto",Kind:"group",Type:"fallback",Proxies:[]string{"Beeline","MTS"}},
+ }
+ s.TProxy=&c
+ s.Inbounds=[]Inbound{{Name:"Tailscale",Type:"http",Enabled:true,Listen:"127.0.0.1",Port:2091,Proxy:"Beeline"}}
+ data,err:=renderStateConfig(s);if err!=nil{t.Fatal(err)}
+ if !strings.Contains(string(data), "proxy: Auto") && !strings.Contains(string(data), "proxy: \"Auto\"") {t.Fatal("missing dedicated listener proxy",string(data))}
+ if !strings.Contains(string(data), "proxy: Beeline") && !strings.Contains(string(data), "proxy: \"Beeline\"") {t.Fatal("other inbound changed",string(data))}
+ raw,err:=json.Marshal(c);if err!=nil{t.Fatal(err)}
+ var saved TProxySettings
+ if err=json.Unmarshal(raw,&saved);err!=nil || !saved.OneArm || saved.Gateway!=c.Gateway || saved.Outbound!=c.Outbound {t.Fatalf("lost settings: %+v %v",saved,err)}
+ for _,out:=range []string{"DIRECT","missing","REJECT"} {
+  c.Outbound=out;if _,err=renderStateConfig(s);err==nil {t.Errorf("accepted invalid outbound %q",out)}
+ }
+ c.Outbound="Auto";s.Outbounds[2].Proxies=[]string{"Beeline","DIRECT"};if _,err=renderStateConfig(s);err==nil{t.Fatal("accepted direct fallback")}
+ c.Outbound="";if _,err=renderStateConfig(s);err!=nil{t.Fatal("legacy routing rejected",err)}
+}
