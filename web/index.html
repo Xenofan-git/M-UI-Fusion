@@ -1206,10 +1206,10 @@
                 <div class="setting-section-body">
                   <div class="setting-row"><div><strong id="tproxy-onearm-label">Один кабель LAN/WAN</strong><p id="tproxy-onearm-help">Разрешает использовать один сетевой интерфейс для клиентов и модема. Устройства должны получить IP M-UI как свой шлюз.</p></div><div class="setting-control switch-control"><label class="switch"><input id="tproxy-onearm" type="checkbox" aria-labelledby="tproxy-onearm-label"><span></span></label></div></div>
                   <div class="setting-row"><div><strong id="tproxy-iface-label">Входящий сетевой интерфейс</strong><p id="tproxy-iface-help">Интерфейс, через который поступает трафик клиентов: Ethernet (LAN/WAN) или Wi-Fi. Если точка доступа подключена к Ethernet, выберите Ethernet-порт. Системный трафик не перехватывается.</p></div><div class="setting-control"><select id="tproxy-network" aria-labelledby="tproxy-iface-label"><option value="">—</option></select></div></div>
+                  <div class="setting-row"><div><strong id="tproxy-outbound-label">Выход TProxy</strong><p id="tproxy-outbound-help">Выберите отдельный VPN или балансировщик для клиентов. Другие входы не изменятся.</p></div><div class="setting-control"><select id="tproxy-outbound" aria-labelledby="tproxy-outbound-label"><option value="">Общие правила</option></select></div></div>
                   <div class="setting-row"><div><strong id="tproxy-port-label">Порт TProxy</strong><p id="tproxy-port-help">Внутренний порт Mihomo, не публикуется в сеть.</p></div><div class="setting-control"><input id="tproxy-port" value="17893" readonly></div></div>
                   <div class="setting-row"><div><strong id="tproxy-scope-label">Клиенты</strong><p id="tproxy-scope-help">Все устройства или только выбранные MAC-адреса.</p></div><div class="setting-control"><select id="tproxy-scope" aria-labelledby="tproxy-scope-label"><option value="all">Все клиенты</option><option value="selected">Выбранные клиенты</option></select></div></div>
                   <div id="tproxy-clients" style="padding:0 12px 12px;display:grid;gap:8px"></div>
-                  <div class="setting-row"><div><strong id="tproxy-outbound-label">Выход TProxy</strong><p id="tproxy-outbound-help">Выберите отдельный VPN или балансировщик для клиентов. Другие входы не изменятся.</p></div><div class="setting-control"><select id="tproxy-outbound" aria-labelledby="tproxy-outbound-label"><option value="">Общие правила</option></select></div></div>
                   <div class="setting-row"><div><strong id="tproxy-policy-label">Политика маршрутизации</strong><p id="tproxy-policy-help">Используются действующие правила и балансировщики Mihomo. Локальная сеть и Tailscale исключены из перехвата.</p></div></div>
                   <div class="setting-row"><div><strong id="tproxy-limit-label">DNS и IPv6</strong><p id="tproxy-limit-help">Внешние IPv4 TCP/UDP-запросы перехватываются; локальный DNS не изменяется. IPv6 и прочий внешний непроксируемый трафик выбранных клиентов блокируются.</p></div></div>
                 </div>
@@ -2109,7 +2109,7 @@
   <script src="static/mihomo-balancer-servers.js?v=145"></script>
   <script src="static/mihomo-rule-lists.js"></script>
   <script src="static/mihomo-settings.js?v=142"></script>
-  <script src="static/tproxy.js?v=2"></script>
+  <script src="static/tproxy.js?v=3"></script>
   <script src="static/smart-health.js?v=8"></script>
   <script src="static/multi-control.js"></script>
   <script src="static/inbound-sync.js"></script>

@@ -6,6 +6,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert(nav.indexOf('data-view="tproxy"')>nav.indexOf('data-view="mihomo"'));
  assert(nav.includes('Настройки TProxy'));
  const section=html.slice(html.indexOf('<section class="view" id="view-tproxy">'),html.indexOf('<section class="view" id="view-settings">')).trim();
+ assert(section.indexOf('id="tproxy-iface-label"')<section.indexOf('id="tproxy-outbound-label"'));
+ assert(section.indexOf('id="tproxy-outbound-label"')<section.indexOf('id="tproxy-port-label"'));
+ assert(section.indexOf('id="tproxy-outbound-label"')<section.indexOf('id="tproxy-scope-label"'));
  const browser=await chromium.launch({executablePath:process.env.MUI_CHROME||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  try{
  for(const width of [1440,390]){
