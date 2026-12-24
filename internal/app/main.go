@@ -2881,7 +2881,7 @@ func renderStateConfig(state State) ([]byte, error) {
     scoped=append(scoped,strings.Join(parts,","))
    }
    scoped=append(scoped,"MATCH,"+tproxy.Outbound)
-   config["sub-rules"]=map[string][]string{"MUI-TPROXY-WAN":scoped}
+   config["sub-rules"]=map[string]any{"MUI-TPROXY-WAN":scoped}
    config["rules"]=append([]string{"SUB-RULE,(IN-NAME,MUI-TPROXY),MUI-TPROXY-WAN"},compiledRules...)
   } else if tproxy.Outbound != "" {
    listener["proxy"]=tproxy.Outbound
