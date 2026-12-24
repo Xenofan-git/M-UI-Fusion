@@ -38,6 +38,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.locator('#tproxy-onearm').check();
  assert.equal(await page.locator('#tproxy-outbound option').count(),1);
  assert.match(await page.locator('#tproxy-outbound-help').textContent(),/ещё не настроено/);
+ assert.equal(await page.locator("#tproxy-outbound-label").textContent(),"Выходящий сетевой интерфейс");
  assert.match(await page.locator('#tproxy-outbound option').textContent(),/WAN не настроен/);
  const mapping=[
   {interface:'eth0',mode:'manual',outbound:'Manual A'},
@@ -56,6 +57,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.evaluate(()=>MUITProxy.load());
  assert.equal(await page.locator('#tproxy-outbound').inputValue(),"Auto B");
  await page.evaluate(()=>{window.lang="en";window.dispatchEvent(new Event("mui-langchange"));});
+ assert.equal(await page.locator("#tproxy-outbound-label").textContent(),"Outgoing network interface");
  assert.deepEqual(await page.locator('#tproxy-outbound option').allTextContents(),['Only eth0','Only eth1','Automatic (eth0 preferred)','Automatic (eth1 preferred)']);
  await page.locator('#tproxy-disable').click();
  assert.deepEqual((await page.evaluate(()=>requests[3])).wanOptions,mapping);

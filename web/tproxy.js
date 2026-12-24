@@ -91,7 +91,7 @@
       const op=document.createElement("option");op.value=value;op.textContent=text;op.disabled=disabled;outbound.append(op);
     };
     if(mappings.length){
-      el("outbound-label").textContent=tr("Выход / канал связи","Outgoing WAN / connection");
+      el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
       el("outbound-help").textContent=tr("Выбор канала для клиентов TProxy. В автоматическом режиме указанный интерфейс основной; правила маршрутизации сохраняются.","Choose the WAN for TProxy clients. Automatic mode prefers the indicated interface and preserves routing rules.");
       if(!mappings.some(o=>o.outbound===selected))add("",tr("Выбрать режим WAN","Select WAN mode"),true);
       for(const o of mappings){
@@ -99,7 +99,7 @@
         add(o.outbound,label);
       }
     }else if(el("onearm").checked){
-      el("outbound-label").textContent=tr("Выход / канал связи","Outgoing WAN / connection");
+      el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
       el("outbound-help").textContent=tr("Соответствие интерфейсов и WAN-режимов ещё не настроено. Сохранённый выход остаётся доступен.","Interface-to-WAN-mode mapping is not configured. The saved outbound remains available.");
       const saved=view?.config?.outbound||"";
       // A pre-mapping installation remains usable but cannot expose a long
