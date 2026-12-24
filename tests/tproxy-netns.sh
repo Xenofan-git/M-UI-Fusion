@@ -70,7 +70,7 @@ nsenter -t "$client" -n ip route add default via 10.77.44.1
 nsenter -t "$origin" -n ip link set lo up
 nft add table inet lab_neighbor
 nsenter -t "$origin" -n python3 -u - <<'PY' &
-import socket,threading
+import socket,threading,time
 def tcp():
  s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
  s.bind(("198.18.44.2",18080));s.listen()
@@ -84,6 +84,23 @@ def udp():
  s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.bind(("198.18.44.2",18080))
  while True:
   data,src=s.recvfrom(65535);s.sendto(data,src)
+def http_conn(c):
+ with c:
+  c.settimeout(5)
+  try:
+   data=b""
+   while b"\r\n\r\n" not in data:
+    part=c.recv(4096)
+    if not part:return
+    data+=part
+   c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nOK")
+   time.sleep(15)
+  except OSError:pass
+def http():
+ s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(("198.18.44.2",80));s.listen()
+ while True:
+  c,_=s.accept();threading.Thread(target=http_conn,args=(c,),daemon=True).start()
+threading.Thread(target=http,daemon=True).start()
 threading.Thread(target=tcp,daemon=True).start()
 udp()
 PY

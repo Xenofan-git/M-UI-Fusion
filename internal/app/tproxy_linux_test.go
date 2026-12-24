@@ -2,6 +2,9 @@ package app
 
 import (
 	"encoding/json"
+ "os/exec"
+ "time"
+ "bufio"
 	"os"
 	"strings"
 	"testing"
@@ -68,10 +71,12 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
    {ID:"fixture",Name:"test-exit",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
    {ID:"fixture2",Name:"test-exit-alt",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
    {ID:"fixture3",Name:"test-auto",Kind:"group",Type:"fallback",Proxies:[]string{"test-exit","test-exit-alt"},Interval:15},
+   {ID:"fixture4",Name:"test-russia",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
+   {ID:"fixture5",Name:"test-russia-auto",Kind:"group",Type:"select",Proxies:[]string{"test-russia","test-exit-alt"}},
   }
   // Deliberately reject the ordinary routing policy. Both TCP and UDP can
   // succeed only if the TProxy listener uses its dedicated outbound.
-  m.state.RoutingRules=[]MihomoRoutingRule{{Type:"MATCH",Target:"REJECT"}}
+  m.state.RoutingRules=[]MihomoRoutingRule{{Type:"DOMAIN-SUFFIX",Payload:"rp5.ru",Target:"test-russia"},{Type:"MATCH",Target:"REJECT"}}
  }
 	if err := m.saveLocked(); err != nil {
 		t.Fatal(err)
@@ -85,9 +90,9 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
   if err:=tproxyValidateNetwork(c);err==nil {t.Fatal("WAN permitted without explicit opt-in")}
   c.OneArm,c.Gateway,c.Outbound=true,"10.77.44.254","test-exit"
   c.WANOptions=[]TProxyWANOption{
-   {Interface:"lablan",Mode:"manual",Outbound:"test-exit"},
-   {Interface:"labbackup",Mode:"manual",Outbound:"test-exit-alt"},
-   {Interface:"lablan",Mode:"auto-primary",Outbound:"test-auto"},
+   {Interface:"lablan",Mode:"manual",Outbound:"test-exit",RuleTargets:map[string]string{"test-russia":"test-russia"}},
+   {Interface:"labbackup",Mode:"manual",Outbound:"test-exit-alt",RuleTargets:map[string]string{"test-russia":"test-exit-alt"}},
+   {Interface:"lablan",Mode:"auto-primary",Outbound:"test-auto",RuleTargets:map[string]string{"test-russia":"test-russia-auto"}},
   }
  }
 	defer func() { c.Enabled = false; _ = m.applyTProxy(c) }()
@@ -114,6 +119,31 @@ assert s.recv(1024)==b"gateway-test"
 		t.Fatal(err)
 	}
 	t.Log("after enable")
+ if oneArm {
+  for _,sample:=range []struct{host,target string}{{"rp5.ru","test-russia"},{"unknown.example","test-exit"}}{
+   script:=`import socket,sys,time
+s=socket.socket();s.settimeout(5);s.connect(("198.18.44.2",80))
+s.sendall(("GET / HTTP/1.1\r\nHost: "+sys.argv[1]+"\r\nConnection: keep-alive\r\n\r\n").encode())
+assert b"200 OK" in s.recv(4096)
+print("ready",flush=True);time.sleep(15)
+`
+   cmd:=exec.Command("nsenter","-t",client,"-n","python3","-c",script,sample.host);out,e:=cmd.StdoutPipe();if e!=nil{t.Fatal(e)}
+   if e=cmd.Start();e!=nil{t.Fatal(e)}
+   scanner:=bufio.NewScanner(out);if !scanner.Scan()||scanner.Text()!="ready"{cmd.Wait();t.Fatal("HTTP synthetic probe failed")}
+   matched:=false
+   for deadline:=time.Now().Add(3*time.Second);time.Now().Before(deadline);time.Sleep(100*time.Millisecond){
+    raw,e:=m.coreGet("/connections");if e!=nil{continue}
+    b,_:=json.Marshal(raw)
+    var conn struct{Connections []struct{Metadata struct{Host string; SniffHost string; DestinationIP string};Chains []string}}
+    _=json.Unmarshal(b,&conn)
+    for _,v:=range conn.Connections{if (v.Metadata.Host==sample.host||v.Metadata.SniffHost==sample.host)&&v.Metadata.DestinationIP=="198.18.44.2"{for _,chain:=range v.Chains{matched=matched||chain==sample.target}}}
+    if matched{break}
+   }
+   _=cmd.Process.Kill();_ = cmd.Wait()
+   if !matched{t.Fatalf("sniffed HTTP route not observed: %s -> %s",sample.host,sample.target)}
+  }
+  t.Log("pure-IP HTTP domain sniffing and scoped Russia/catch-all routing verified")
+ }
 	state, err := tproxyHostInspect()
 	if err != nil || state.ruleIface != "lablan" {
 		t.Fatalf("policy must be ingress-scoped: %+v %v", state, err)

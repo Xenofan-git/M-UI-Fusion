@@ -129,11 +129,18 @@ func TestTProxyWANOptions(t *testing.T) {
   {ID:"auto1",Name:"auto1",Kind:"group",Type:"fallback",Proxies:[]string{"manual1","manual0"}},
   {ID:"noise",Name:"unrelated subscription",Kind:"proxy",Type:"socks5",Server:"127.0.0.1",Port:1111},
  }
+ c.WANOptions[0].RuleTargets=map[string]string{"DIRECT":"DIRECT"}
+ c.WANOptions[1].RuleTargets=map[string]string{"DIRECT":"manual1"}
+ c.WANOptions[2].RuleTargets=map[string]string{"DIRECT":"directAuto0"}
+ c.WANOptions[3].RuleTargets=map[string]string{"DIRECT":"directAuto1"}
+ items=append(items,MihomoOutbound{ID:"dir0",Name:"directAuto0",Kind:"group",Type:"select",Proxies:[]string{"DIRECT","manual1"}},MihomoOutbound{ID:"dir1",Name:"directAuto1",Kind:"group",Type:"select",Proxies:[]string{"manual1","DIRECT"}})
  s:=defaultState();s.TProxy=&c;s.Outbounds=items
+ s.RoutingRules=[]MihomoRoutingRule{{Type:"DOMAIN-SUFFIX",Payload:"rp5.ru",Target:"DIRECT"},{Type:"MATCH",Target:"REJECT"}}
  s.Inbounds=[]Inbound{{Name:"Tailscale",Type:"http",Enabled:true,Listen:"127.0.0.1",Port:2091,Proxy:"manual0"}}
  data, err:=renderStateConfig(s)
  if err!=nil {t.Fatal(err)}
- if !strings.Contains(string(data),"proxy: \"auto0\"") && !strings.Contains(string(data),"proxy: auto0") {t.Fatal("WAN mode not rendered")}
+ if !strings.Contains(string(data),"MATCH,auto0") || !strings.Contains(string(data),"SUB-RULE,(IN-NAME,MUI-TPROXY),MUI-TPROXY-WAN") {t.Fatal("WAN mode not rendered")}
+ if !strings.Contains(string(data),"DOMAIN-SUFFIX,rp5.ru,directAuto0") || !strings.Contains(string(data),"DOMAIN-SUFFIX,rp5.ru,DIRECT") || !strings.Contains(string(data),"parse-pure-ip: true"){t.Fatal("scoped rules or non-overriding sniffing absent")}
  if !strings.Contains(string(data),"proxy: \"manual0\"") && !strings.Contains(string(data),"proxy: manual0") {t.Fatal("other inbound changed")}
  raw,err:=json.Marshal(c);if err!=nil{t.Fatal(err)}
  var saved TProxySettings;if err=json.Unmarshal(raw,&saved);err!=nil || len(saved.WANOptions)!=4 || saved.Outbound!="auto0" {t.Fatalf("settings not persisted: %+v %v",saved,err)}
@@ -161,6 +168,6 @@ func TestTProxyWANOptions(t *testing.T) {
   {ID:"bad",Name:"auto0",Kind:"group",Type:"fallback",Proxies:[]string{"manual0","DIRECT"}},
  }{
   altered:=append([]MihomoOutbound(nil),items...);altered[2]=bad
-  if err:=validateTProxyPolicy(c,altered);err==nil{t.Errorf("accepted invalid automatic mode: %+v",bad)}
+  if err:=validateTProxyPolicy(c,altered,s.RoutingRules);err==nil{t.Errorf("accepted invalid automatic mode: %+v",bad)}
  }
 }

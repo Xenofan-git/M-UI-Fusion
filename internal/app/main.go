@@ -2792,7 +2792,17 @@ func renderStateConfig(state State) ([]byte, error) {
 		"proxy-groups":             proxyGroups,
 		"rules":                    compiledRules,
 	}
-	if basics.Sniffer != nil && basics.Sniffer.Enabled {
+	mappedTProxy:=tproxyConfig(state).Enabled && len(tproxyConfig(state).WANOptions)>0
+ if mappedTProxy {
+  if state.Settings.Mode!="rule"{return nil,fmt.Errorf("mapped TProxy requires rule mode")}
+  if basics.Sniffer!=nil && basics.Sniffer.Enabled && basics.Sniffer.OverrideDestination{return nil,fmt.Errorf("mapped TProxy requires non-overriding sniffing")}
+  forceDNS:=basics.Sniffer!=nil && basics.Sniffer.Enabled && basics.Sniffer.ForceDNSMapping
+  config["sniffer"]=map[string]any{"enable":true,"force-dns-mapping":forceDNS,"parse-pure-ip":true,"override-destination":false,"sniff":map[string]any{
+   "HTTP":map[string]any{"ports":[]string{"80","8080-8880"},"override-destination":false},
+   "TLS":map[string]any{"ports":[]string{"443","8443"},"override-destination":false},
+   "QUIC":map[string]any{"ports":[]string{"443","8443"},"override-destination":false},
+  }}
+ } else if basics.Sniffer != nil && basics.Sniffer.Enabled {
 		sniff := map[string]any{}
 		if basics.Sniffer.HTTP {
 			sniff["HTTP"] = map[string]any{"ports": []string{"80", "8080-8880"}, "override-destination": basics.Sniffer.OverrideDestination}
@@ -2844,7 +2854,7 @@ func renderStateConfig(state State) ([]byte, error) {
 		if normalized, err := normalizeTProxySettings(tproxy); err != nil {
    return nil, err
   } else { tproxy=normalized }
-  if err:=validateTProxyPolicy(tproxy,outbounds); err!=nil { return nil,err }
+  if err:=validateTProxyPolicy(tproxy,outbounds,routingRules); err!=nil { return nil,err }
 		if rendered[tproxyListenerName] {
 			return nil, fmt.Errorf("reserved TProxy listener name already in use")
 		}
@@ -2857,7 +2867,23 @@ func renderStateConfig(state State) ([]byte, error) {
 			return nil, fmt.Errorf("reserved TProxy port conflicts with %s", reserved)
 		}
 		listener := map[string]any{"name": tproxyListenerName, "type": "tproxy", "listen": "127.0.0.1", "port": tproxyPort, "udp": true}
-  if tproxy.Outbound != "" {
+  if mappedTProxy {
+   option:=selectedTProxyWAN(tproxy)
+   scoped:=[]string{}
+   for _,r:=range compiledRules {
+    parts:=strings.Split(r,",")
+    if len(parts)<2 || parts[0]=="MATCH"{continue}
+    i:=len(parts)-1
+    if len(parts)==4 && parts[i]=="no-resolve"{i--}
+    key:=parts[i]
+    if key==basicsDirectName{key="DIRECT"}
+    if target:=option.RuleTargets[key];target!="" && target!=key{parts[i]=target}
+    scoped=append(scoped,strings.Join(parts,","))
+   }
+   scoped=append(scoped,"MATCH,"+tproxy.Outbound)
+   config["sub-rules"]=map[string][]string{"MUI-TPROXY-WAN":scoped}
+   config["rules"]=append([]string{"SUB-RULE,(IN-NAME,MUI-TPROXY),MUI-TPROXY-WAN"},compiledRules...)
+  } else if tproxy.Outbound != "" {
    listener["proxy"]=tproxy.Outbound
   }
   listeners = append(listeners, listener)

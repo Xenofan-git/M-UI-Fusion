@@ -2,6 +2,11 @@ package app
 
 import (
 	"fmt"
+ "bytes"
+ "encoding/json"
+ "maps"
+ "net/url"
+ "reflect"
 	"log"
 	"net"
 	"net/http"
@@ -32,6 +37,7 @@ type TProxyWANOption struct {
  Interface string `json:"interface"`
  Mode string `json:"mode"` // manual or auto-primary
  Outbound string `json:"outbound"`
+ RuleTargets map[string]string `json:"ruleTargets,omitempty"`
 }
 
 type tproxyNetwork struct {
@@ -74,6 +80,11 @@ func validTProxyInterface(name string) bool {
 	return true
 }
 
+func cloneTProxyWANOptions(options []TProxyWANOption) []TProxyWANOption {
+ result:=slices.Clone(options)
+ for i:=range result {result[i].RuleTargets=maps.Clone(result[i].RuleTargets)}
+ return result
+}
 func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
 	c.Outbound = strings.TrimSpace(c.Outbound)
 	if len(c.Outbound)>128 || strings.ContainsAny(c.Outbound, ",\r\n") {
@@ -82,7 +93,7 @@ func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
 	if len(c.WANOptions) > 32 {
   return c, fmt.Errorf("too many TProxy WAN options")
  }
- c.WANOptions=slices.Clone(c.WANOptions)
+ c.WANOptions=cloneTProxyWANOptions(c.WANOptions)
  seenModes,seenTargets:=map[string]bool{},map[string]bool{}
  selected:=false
  for i:=range c.WANOptions {
@@ -94,6 +105,10 @@ func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
   if o.Outbound=="" || len(o.Outbound)>128 || strings.ContainsAny(o.Outbound,",\r\n") {
    return c,fmt.Errorf("invalid TProxy WAN option outbound")
   }
+  for k,v:=range o.RuleTargets {
+   if k=="" || v=="" || len(k)>128 || len(v)>128 || strings.TrimSpace(k)!=k || strings.TrimSpace(v)!=v || strings.ContainsAny(k+v,",\r\n") {return c,fmt.Errorf("invalid TProxy WAN rule target")}
+  }
+  if len(o.RuleTargets)>64{return c,fmt.Errorf("too many TProxy WAN rule targets")}
   key:=o.Interface+":"+o.Mode
   if seenModes[key] || seenTargets[o.Outbound] { return c,fmt.Errorf("duplicate TProxy WAN option") }
   seenModes[key],seenTargets[o.Outbound]=true,true
@@ -150,16 +165,18 @@ func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
 // Explicit outbound selection must not silently use a built-in direct path.
 // Group membership is checked transitively; unknown, direct and implicit/provider
 // groups are not offered for the dedicated gateway route.
-func tproxyTargetAllowed(name string, items []MihomoOutbound) bool {
+func tproxyTargetAllowed(name string, items []MihomoOutbound) bool {return tproxyTargetAllowedDirect(name,items,false)}
+func tproxyTargetAllowedDirect(name string, items []MihomoOutbound, allowDirect bool) bool {
  byName := map[string]MihomoOutbound{}
  for _, item := range items { byName[item.Name] = item }
  visiting := map[string]bool{}
  accepted := map[string]bool{}
  var visit func(string) bool
  visit = func(n string) bool {
+  if allowDirect && n=="DIRECT" {return true}
   if accepted[n] { return true }
   item, ok := byName[n]
-  if !ok || visiting[n] || item.Type == "direct" { return false }
+  if !ok || visiting[n] || (!allowDirect && item.Type == "direct") { return false }
   visiting[n] = true
   defer delete(visiting,n)
   if item.Kind == "group" {
@@ -177,19 +194,37 @@ func tproxyTargetAllowed(name string, items []MihomoOutbound) bool {
  return visit(name)
 }
 
-func validateTProxyPolicy(c TProxySettings, items []MihomoOutbound) error {
+func validateTProxyPolicy(c TProxySettings, items []MihomoOutbound, rules ...[]MihomoRoutingRule) error {
+ ruleKeys:=map[string]bool{}
+ if len(rules)>0 {for _,r:=range rules[0]{if r.Type!="MATCH"{ruleKeys[r.Target]=true}}}
+ byName:=map[string]MihomoOutbound{}
+ for _,item:=range items {byName[item.Name]=item}
+ manualOptions:=map[string]TProxyWANOption{}
  manualByInterface:=map[string]string{}
  manualTargets:=map[string]bool{}
  for _,o:=range c.WANOptions {
-  if o.Mode=="manual" { manualByInterface[o.Interface]=o.Outbound; manualTargets[o.Outbound]=true }
+  if o.Mode=="manual" { manualByInterface[o.Interface]=o.Outbound; manualTargets[o.Outbound]=true;manualOptions[o.Outbound]=o }
  }
  for _,o:=range c.WANOptions {
   if !tproxyTargetAllowed(o.Outbound,items) { return fmt.Errorf("TProxy WAN option %q is missing or can bypass the VPN",o.Outbound) }
+  for key,target:=range o.RuleTargets {
+   if !ruleKeys[key] || !tproxyTargetAllowedDirect(target,items,key=="DIRECT") {return fmt.Errorf("invalid TProxy WAN override %q -> %q",key,target)}
+  }
   if o.Mode=="auto-primary" {
    primary:=manualByInterface[o.Interface]
    i:=slices.IndexFunc(items,func(item MihomoOutbound)bool{return item.Name==o.Outbound})
    if i<0 || primary=="" || items[i].Kind!="group" || items[i].Type!="fallback" || len(items[i].Proxies)<2 || items[i].Proxies[0]!=primary {
     return fmt.Errorf("TProxy automatic WAN option %q must be a fallback group preferring its matching manual interface outbound",o.Outbound)
+   }
+   for key,target:=range o.RuleTargets {
+    selector,ok:=byName[target]
+    if !ok || selector.Kind!="group" || selector.Type!="select" {return fmt.Errorf("automatic override %q must be a select group",target)}
+    expected:=[]string{}
+    for _,member:=range items[i].Proxies {
+     v:=manualOptions[member].RuleTargets[key]; if v==""{v=key}
+     if !slices.Contains(expected,v){expected=append(expected,v)}
+    }
+    if !slices.Equal(selector.Proxies,expected){return fmt.Errorf("automatic override %q must follow manual WAN targets in primary order",target)}
    }
    for _,member:=range items[i].Proxies {
     if !manualTargets[member] { return fmt.Errorf("TProxy automatic WAN option %q contains an unmapped interface outbound",o.Outbound) }
@@ -203,7 +238,7 @@ func validateTProxyPolicy(c TProxySettings, items []MihomoOutbound) error {
 // An older API client can change network or selected mode without wiping the
 // configured WAN associations. An explicitly supplied [] removes them.
 func tproxyInheritWANOptions(c, old TProxySettings) TProxySettings {
- if c.WANOptions==nil { c.WANOptions=slices.Clone(old.WANOptions) }
+ if c.WANOptions==nil { c.WANOptions=cloneTProxyWANOptions(old.WANOptions) }
  return c
 }
 
@@ -213,7 +248,7 @@ func tproxyConfig(s State) TProxySettings {
 	}
 	c := *s.TProxy
 	c.Clients = append([]string(nil), c.Clients...)
-	c.WANOptions = slices.Clone(c.WANOptions)
+	c.WANOptions = cloneTProxyWANOptions(c.WANOptions)
 	return c
 }
 
@@ -318,12 +353,13 @@ func (m *CoreManager) applyTProxy(c TProxySettings) error {
  old := m.tproxySnapshot()
  c,err := normalizeTProxySettings(tproxyInheritWANOptions(c,old))
  if err != nil { return err }
- if c.Enabled || !slices.Equal(c.WANOptions,old.WANOptions) {
+ if c.Enabled || !reflect.DeepEqual(c.WANOptions,old.WANOptions) {
   m.mu.Lock()
   items,e:=normalizeMihomoOutbounds(m.state.Outbounds)
+  rules:=slices.Clone(m.state.RoutingRules)
   m.mu.Unlock()
   if e!=nil { return e }
-  if e=validateTProxyPolicy(c,items);e!=nil { return e }
+  if e=validateTProxyPolicy(c,items,rules);e!=nil { return e }
  }
 	if old.Enabled && c.Enabled && old.Interface != c.Interface {
 		return fmt.Errorf("disable TProxy before switching LAN interfaces")
@@ -361,13 +397,16 @@ func (m *CoreManager) applyTProxy(c TProxySettings) error {
 	}
 	// The listener stays the same for interface/client edits. Only restart
 	// when it was not in the running configuration.
-	if !old.Enabled || old.Outbound != c.Outbound || m.tproxyWaitListener() != nil {
+	if !old.Enabled || old.Outbound != c.Outbound || !reflect.DeepEqual(old.WANOptions,c.WANOptions) || m.tproxyWaitListener() != nil {
 		err = m.restartCoreManaged()
 		if err == nil {
 			err = m.tproxyWaitListener()
 		}
 	}
 	if err == nil {
+  err=m.syncTProxyWAN(c)
+ }
+ if err == nil {
 		err = tproxyActivate(c)
 	}
 	if err == nil {
@@ -416,8 +455,37 @@ func (m *CoreManager) restoreTProxy() {
 	}
 }
 
+func selectedTProxyWAN(c TProxySettings) TProxyWANOption {
+ for _,o:=range c.WANOptions {if o.Outbound==c.Outbound{return o}}
+ return TProxyWANOption{}
+}
+func (m *CoreManager) syncTProxyWAN(c TProxySettings) error {
+ o:=selectedTProxyWAN(c)
+ if !c.Enabled || o.Mode!="auto-primary" || len(o.RuleTargets)==0{return nil}
+ raw,err:=m.coreGet("/proxies/"+url.PathEscape(o.Outbound));if err!=nil{return err}
+ group,ok:=raw.(map[string]any);if !ok{return fmt.Errorf("invalid automatic WAN response")}
+ member,_:=group["now"].(string)
+ var manual TProxyWANOption
+ for _,opt:=range c.WANOptions {if opt.Mode=="manual" && opt.Outbound==member{manual=opt}}
+ if manual.Outbound=="" {return fmt.Errorf("automatic WAN has no mapped selection")}
+ for key,selector:=range o.RuleTargets {
+  desired:=manual.RuleTargets[key];if desired==""{desired=key}
+  raw,e:=m.coreGet("/proxies/"+url.PathEscape(selector));if e!=nil{return e}
+  group,ok:=raw.(map[string]any);if !ok{return fmt.Errorf("invalid automatic WAN rule response")}
+  if group["now"]==desired{continue}
+  m.mu.Lock();address,secret:=m.state.Settings.APIAddress,m.state.Settings.APISecret;m.mu.Unlock()
+  body,_:=json.Marshal(map[string]string{"name":desired})
+  req,e:=http.NewRequest(http.MethodPut,"http://"+address+"/proxies/"+url.PathEscape(selector),bytes.NewReader(body));if e!=nil{return e}
+  req.Header.Set("Content-Type","application/json")
+  if secret!=""{req.Header.Set("Authorization","Bearer "+secret)}
+  resp,e:=(&http.Client{Timeout:700*time.Millisecond}).Do(req);if e!=nil{return e}
+  resp.Body.Close();if resp.StatusCode>=300{return fmt.Errorf("automatic WAN rule selector status %d",resp.StatusCode)}
+ }
+ return nil
+}
 func (m *CoreManager) monitorTProxy() {
-	t := time.NewTicker(15 * time.Second)
+ t := time.NewTicker(time.Second)
+ lastReconcile:=time.Time{}
 	defer t.Stop()
 	for range t.C {
 		c := m.tproxySnapshot()
@@ -426,11 +494,17 @@ func (m *CoreManager) monitorTProxy() {
 		}
 		m.coreLifecycle.Lock()
 		c = m.tproxySnapshot()
-		if c.Enabled && tproxyValidateNetwork(c) == nil && tproxyVerifyHost(c) != nil {
+		if c.Enabled {
+   if err:=m.syncTProxyWAN(c);err!=nil && time.Since(lastReconcile)>=15*time.Second{log.Printf("TProxy WAN synchronization: %v",err)}
+  }
+  if time.Since(lastReconcile)>=15*time.Second {
+   lastReconcile=time.Now()
+   if c.Enabled && tproxyValidateNetwork(c) == nil && tproxyVerifyHost(c) != nil {
 			if err := tproxyActivate(c); err != nil {
 				log.Printf("TProxy reconciliation: %v", err)
 			}
 		}
+  }
 		m.coreLifecycle.Unlock()
 	}
 }
