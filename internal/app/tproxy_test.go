@@ -201,6 +201,11 @@ func TestTProxyIndividualMACRoutes(t *testing.T){
  cleared:=tproxyInheritWANOptions(TProxySettings{IndividualRoutes:[]TProxyIndividualRoute{}},restored);if len(cleared.IndividualRoutes)!=0{t.Fatal("explicit clear lost")}
  c.Outbound="remote";data,err=renderStateConfig(s);if err!=nil{t.Fatal(err)}
  for _,r:=range c.IndividualRoutes{if strings.Contains(string(data),tproxyClientListenerName(r.MAC)){t.Fatal("delegated WAN exposed MAC listener")}}
+ c.Outbound="auto";original:=append([]TProxyIndividualRoute(nil),c.IndividualRoutes...)
+ c.IndividualRoutes=[]TProxyIndividualRoute{{MAC:"02:00:00:00:aa:01",Name:"Phone",Outbound:tproxyCurrentWAN}}
+ noop,err:=renderStateConfig(s);if err!=nil{t.Fatal(err)}
+ c.IndividualRoutes=nil;empty,err:=renderStateConfig(s);if err!=nil||string(noop)!=string(empty){t.Fatal("current WAN route changed normal YAML")}
+ c.IndividualRoutes=original
  c.Outbound="local";data,err=renderStateConfig(s);if err!=nil{t.Fatal(err)}
  if !strings.Contains(string(data),tproxyClientListenerName(c.IndividualRoutes[0].MAC)){t.Fatal("manual local MAC route absent")}
  collision:=c;collision.IndividualRoutes[0].MAC="02:00:00:00:aa:01";s.TProxy=&collision

@@ -22,7 +22,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  window.api=async(path,opts)=>{
    if(opts?.body){window.cfg=JSON.parse(opts.body);requests.push(window.cfg);}
    const cfg=window.cfg;
-   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],outbounds:["Beeline","MTS","Auto","subscription-server-001","subscription-server-002"],clientOutbounds:["DIRECT","Beeline","MTS","Auto"],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
+   return {supported:true,active:cfg.enabled,port:17893,config:cfg,networks:[{interface:"wlan0",subnet:"10.42.6.0/24"}],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],outbounds:["Beeline","MTS","Auto","subscription-server-001","subscription-server-002"],clientOutbounds:["@MUI-TPROXY-CURRENT-WAN","DIRECT","Beeline","MTS","Auto"],clientGroups:["Auto"],clientProxies:["DIRECT","Beeline","MTS"],clientInterface:"wlan0",clients:[{ip:"10.42.6.2",mac:"02:12:34:56:78:90"}]};
  };
  `});
  await page.addScriptTag({content:fs.readFileSync('web/tproxy.js','utf8')});
@@ -72,11 +72,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const row=page.locator("#tproxy-individual-list .setting-row").first();
  await row.locator("input").nth(0).fill("02:12:34:56:78:90");
  await row.locator("input").nth(1).fill("Test Phone");
+ assert.deepEqual(await row.locator("optgroup").evaluateAll(groups=>groups.map(g=>g.label)),["Network interface","Policy groups","Individual outbounds"]);
  await row.locator("select").selectOption("DIRECT");
  await page.locator("#tproxy-apply").click();
  assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[{mac:"02:12:34:56:78:90",name:"Test Phone",outbound:"DIRECT"}]);
  await page.evaluate(()=>MUITProxy.load());
  assert.equal(await row.locator("input").nth(1).inputValue(),"Test Phone");
+ await row.locator("select").selectOption("@MUI-TPROXY-CURRENT-WAN");
+ await page.locator("#tproxy-apply").click();
+ assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[{mac:"02:12:34:56:78:90",name:"Test Phone",outbound:"@MUI-TPROXY-CURRENT-WAN"}]);
  await row.locator("button").click();
  await page.locator("#tproxy-apply").click();
  assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[]);

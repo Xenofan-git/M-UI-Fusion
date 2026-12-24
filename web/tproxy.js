@@ -3,6 +3,7 @@
   const el = id => document.getElementById("tproxy-" + id);
   const ru = () => (window.muiGetAppliedLang?.() || window.muiGetLang?.() || "ru") === "ru";
   const tr = (r, e) => ru() ? r : e;
+  const currentWAN="@MUI-TPROXY-CURRENT-WAN";
   let view = null, busy = false, loadFailed = false, chosen = new Set(), loadedNetwork = null, networkChoices = [], individualRoutes = [], hadIndividualRoutes = false;
   function labels() {
     el("nav-label").textContent=tr("Настройки TProxy","TProxy Settings");
@@ -113,7 +114,16 @@
       const name=document.createElement("input");name.setAttribute("aria-label",tr("Имя клиента","Client name"));name.placeholder=tr("Имя (необязательно)","Name (optional)");name.value=r.name||"";name.maxLength=128;
       const target=document.createElement("select");target.setAttribute("aria-label",tr("Исходящее подключение","Outbound"));
       const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=tr("Выбрать исходящее","Select outbound");target.append(placeholder);
-      for(const value of view?.clientOutbounds||[]){const o=document.createElement("option");o.value=value;o.textContent=value;target.append(o);}
+      const addGroup=(label,values)=>{
+        if(!values.length)return;
+        const group=document.createElement("optgroup");group.label=label;
+        for(const value of values){const o=document.createElement("option");o.value=value;o.textContent=value===currentWAN?tr("Текущий интерфейс / общие правила","Current interface / global rules"):value;group.append(o);}
+        target.append(group);
+      };
+      const available=view?.clientOutbounds||[];
+      addGroup(tr("Сетевой интерфейс","Network interface"),available.includes(currentWAN)?[currentWAN]:[]);
+      addGroup(tr("Балансировщики","Policy groups"),view?.clientGroups||[]);
+      addGroup(tr("Отдельные подключения","Individual outbounds"),view?.clientProxies||available.filter(x=>x!==currentWAN));
       if(r.outbound&&!(view?.clientOutbounds||[]).includes(r.outbound)){const o=document.createElement("option");o.value=r.outbound;o.textContent=r.outbound+" ("+tr("недоступно","unavailable")+")";o.disabled=true;target.append(o);}
       target.value=r.outbound||"";
       const remove=document.createElement("button");remove.type="button";remove.className="outline-btn";remove.textContent=tr("Удалить","Remove");

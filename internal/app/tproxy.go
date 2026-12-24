@@ -20,6 +20,7 @@ import (
 
 const tproxyPort = 17893
 const tproxyListenerName = "MUI-TPROXY"
+const tproxyCurrentWAN = "@MUI-TPROXY-CURRENT-WAN"
 
 type TProxySettings struct {
 	Enabled   bool     `json:"enabled"`
@@ -66,6 +67,8 @@ type tproxyView struct {
 	OneArmNetworks []tproxyNetwork `json:"oneArmNetworks"`
 	Outbounds []string `json:"outbounds"`
  ClientOutbounds []string `json:"clientOutbounds"`
+ ClientGroups []string `json:"clientGroups"`
+ ClientProxies []string `json:"clientProxies"`
 	Clients         []tproxyClient  `json:"clients"`
 	ClientInterface string          `json:"clientInterface"`
 	Supported       bool            `json:"supported"`
@@ -165,8 +168,11 @@ func normalizeTProxySettings(c TProxySettings) (TProxySettings, error) {
   r.MAC=mac.String()
   if seenMAC[r.MAC]{return c,fmt.Errorf("duplicate individual client MAC")}
   port:=tproxyClientPort(r.MAC)
-  if seenPorts[port]{return c,fmt.Errorf("individual MAC listener port collision; no settings changed")}
-  seenMAC[r.MAC],seenPorts[port]=true,true
+  if r.Outbound!=tproxyCurrentWAN{
+   if seenPorts[port]{return c,fmt.Errorf("individual MAC listener port collision; no settings changed")}
+   seenPorts[port]=true
+  }
+  seenMAC[r.MAC]=true
   if len(r.Name)>128||strings.ContainsAny(r.Name,"\r\n\x00"){return c,fmt.Errorf("invalid individual client name")}
   if r.Outbound==""||len(r.Outbound)>128||strings.ContainsAny(r.Outbound,",\r\n"){return c,fmt.Errorf("invalid individual route outbound")}
  }
@@ -224,6 +230,7 @@ func tproxyTargetAllowedDirect(name string, items []MihomoOutbound, allowDirect 
 // automatic/delegated WAN or a group containing it. Such a choice could bypass
 // the selected physical WAN. Operator-provisioned local WANs are opt-in.
 func tproxyClientTargetAllowed(c TProxySettings,name string,items []MihomoOutbound) bool {
+ if name==tproxyCurrentWAN{return true}
  if !tproxyTargetAllowedDirect(name,items,true){return false}
  forbidden:=map[string]bool{}
  for _,o:=range c.WANOptions{
@@ -253,11 +260,13 @@ func tproxyClientListenerName(mac string)string{
 }
 func activeTProxyClientRoutes(c TProxySettings)[]TProxyIndividualRoute{
  if !c.Enabled{return nil}
- if len(c.WANOptions)==0{return c.IndividualRoutes}
  o:=selectedTProxyWAN(c)
- if o.Mode=="auto-primary"||o.LocalClientRoutes{return c.IndividualRoutes}
- return nil
+ if len(c.WANOptions)>0&&o.Mode!="auto-primary"&&!o.LocalClientRoutes{return nil}
+ var active []TProxyIndividualRoute
+ for _,r:=range c.IndividualRoutes{if r.Outbound!=tproxyCurrentWAN{active=append(active,r)}}
+ return active
 }
+
 func tproxyClientPorts(c TProxySettings)[]int{
  ports:=[]int{tproxyPort}
  for _,r:=range activeTProxyClientRoutes(c){ports=append(ports,tproxyClientPort(r.MAC))}
@@ -270,11 +279,11 @@ func tproxyClientSelectorName(target string)string{
 // For auto mode every generated selector has the same ordered physical WAN
 // membership as the master, using the chosen target on local-policy WANs.
 func tproxyClientGroups(c TProxySettings, items []MihomoOutbound, directName string) ([]map[string]any,error){
- option:=selectedTProxyWAN(c);if option.Mode!="auto-primary"||len(c.IndividualRoutes)==0{return nil,nil}
+ option:=selectedTProxyWAN(c);if option.Mode!="auto-primary"||len(activeTProxyClientRoutes(c))==0{return nil,nil}
  byName:=map[string]MihomoOutbound{};for _,item:=range items{byName[item.Name]=item}
  manual:=map[string]TProxyWANOption{};for _,o:=range c.WANOptions{if o.Mode=="manual"{manual[o.Outbound]=o}}
  seen:=map[string]bool{};groups:=[]map[string]any{}
- for _,r:=range c.IndividualRoutes{
+ for _,r:=range activeTProxyClientRoutes(c){
   name:=tproxyClientSelectorName(r.Outbound)
   if seen[name]{continue};seen[name]=true
   if _,exists:=byName[name];exists{return nil,fmt.Errorf("reserved individual route selector name already in use")}
@@ -386,10 +395,14 @@ func (m *CoreManager) tproxyStatus() tproxyView {
  items,e:=normalizeMihomoOutbounds(m.state.Outbounds)
  m.mu.Unlock()
  if e==nil {
-  v.ClientOutbounds=[]string{"DIRECT"}
+  v.ClientOutbounds=[]string{tproxyCurrentWAN,"DIRECT"}
+  v.ClientGroups=[]string{};v.ClientProxies=[]string{"DIRECT"}
   for _,item:=range items{
    if len(c.WANOptions)==0&&!c.OneArm&&tproxyTargetAllowed(item.Name,items){v.Outbounds=append(v.Outbounds,item.Name)}
-   if tproxyClientTargetAllowed(c,item.Name,items){v.ClientOutbounds=append(v.ClientOutbounds,item.Name)}
+   if item.Name!=tproxyCurrentWAN&&tproxyClientTargetAllowed(c,item.Name,items){
+    v.ClientOutbounds=append(v.ClientOutbounds,item.Name)
+    if item.Kind=="group"{v.ClientGroups=append(v.ClientGroups,item.Name)}else{v.ClientProxies=append(v.ClientProxies,item.Name)}
+   }
   }
  }
 	if c.Interface != "" {
@@ -577,7 +590,7 @@ func selectedTProxyWAN(c TProxySettings) TProxyWANOption {
 }
 func (m *CoreManager) syncTProxyWAN(c TProxySettings) error {
  o:=selectedTProxyWAN(c)
- if !c.Enabled || o.Mode!="auto-primary" || (len(o.RuleTargets)==0&&len(c.IndividualRoutes)==0){return nil}
+ if !c.Enabled || o.Mode!="auto-primary" || (len(o.RuleTargets)==0&&len(activeTProxyClientRoutes(c))==0){return nil}
  raw,err:=m.coreGet("/proxies/"+url.PathEscape(o.Outbound));if err!=nil{return err}
  group,ok:=raw.(map[string]any);if !ok{return fmt.Errorf("invalid automatic WAN response")}
  member,_:=group["now"].(string)
@@ -589,7 +602,7 @@ func (m *CoreManager) syncTProxyWAN(c TProxySettings) error {
   desired:=manual.RuleTargets[key];if desired==""{desired=key}
   desiredBySelector[selector]=desired
  }
- for _,r:=range c.IndividualRoutes{
+ for _,r:=range activeTProxyClientRoutes(c){
   desired:=manual.Outbound;if manual.LocalClientRoutes{desired=r.Outbound}
   desiredBySelector[tproxyClientSelectorName(r.Outbound)]=desired
  }
