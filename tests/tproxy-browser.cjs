@@ -23,7 +23,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  };
  `});
  await page.addScriptTag({content:fs.readFileSync('web/tproxy.js','utf8')});
- await page.evaluate(()=>MUITProxy.load());
+ await page.locator("#tproxy-status").filter({hasText:"Выключен"}).waitFor();
  assert.match(await page.locator('#tproxy-status').textContent(),/Выключен/);
  assert.equal(await page.locator('#tproxy-nav-label').textContent(),'Настройки TProxy');
  await page.locator('#tproxy-scope').selectOption('selected');
@@ -61,6 +61,37 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert.deepEqual((await page.evaluate(()=>requests[3])).wanOptions,mapping);
  await page.close();console.log('PASS TProxy settings, selection, enable/disable '+width);
  }
+ // A real HTTP-shaped request using the exact production panelBase/panelURL/api
+ // functions, with the view opened before the delayed module arrives.
+ const late=await browser.newPage({viewport:{width:390,height:800}});
+ const address="https://panel.test/r5c-mui/";
+ const apiSource=html.slice(html.indexOf("    function panelBase()"),html.indexOf("    function setView("));
+ const fixture={supported:true,active:true,port:17893,config:{enabled:true,interface:"eth0",subnet:"192.168.1.0/24",oneArm:true,gateway:"192.168.1.1",outbound:"Auto A",wanOptions:[{interface:"eth0",mode:"auto-primary",outbound:"Auto A"}]},networks:[],oneArmNetworks:[{interface:"eth0",subnet:"192.168.1.0/24",gateway:"192.168.1.1"}],clients:[]};
+ let calls=0;
+ await late.route(address,route=>route.fulfill({contentType:"text/html",body:'<div id="crumb"></div>'+nav+section}));
+ await late.route(address+"api/tproxy",route=>{
+   calls++;return route.fulfill({status:calls===1?503:200,contentType:"application/json",body:JSON.stringify(calls===1?{ok:false,message:"temporary failure"}:{ok:true,data:fixture})});
+ });
+ await late.goto(address);
+ await late.addScriptTag({content:'window.muiGetAppliedLang=()=>"ru";window.muiT=k=>k;'+apiSource});
+ await late.evaluate(()=>document.querySelector("#view-tproxy").classList.add("active"));
+ assert.equal(calls,0);
+ await late.addScriptTag({content:fs.readFileSync("web/tproxy.js","utf8")});
+ await late.locator("#tproxy-status").filter({hasText:"Не удалось загрузить"}).waitFor();
+ assert.equal(calls,1);
+ assert(await late.locator("#tproxy-onearm").isDisabled());
+ assert(!(await late.locator("#tproxy-refresh").isDisabled()));
+ await late.evaluate(()=>window.dispatchEvent(new Event("mui-langchange")));
+ assert.match(await late.locator("#tproxy-status").textContent(),/Не удалось загрузить/);
+ await late.locator("#tproxy-refresh").click();
+ await late.locator("#tproxy-status").filter({hasText:"Активен"}).waitFor();
+ assert.equal(calls,2);
+ assert(await late.locator("#tproxy-onearm").isChecked());
+ assert(!(await late.locator("#tproxy-onearm").isDisabled()));
+ assert.equal(await late.locator("#tproxy-outbound").inputValue(),"Auto A");
+ assert.deepEqual(await late.locator("#tproxy-outbound option").allTextContents(),["Автоматически (eth0 основной)"]);
+ await late.close();
+ console.log("PASS delayed module navigation, prefixed API, failed load, language event, Refresh and restored active configuration");
  // Actual dialog component, all panel styles in document order, no network calls.
  const styles=[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>|<link\b[^>]*rel="stylesheet"[^>]*href="static\/([^"?]+)[^"]*"[^>]*>/gi)]
    .map(m=>'<style>'+(m[1]!==undefined?m[1]:fs.readFileSync('web/'+m[2],'utf8'))+'</style>').join('');

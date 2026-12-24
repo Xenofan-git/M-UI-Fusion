@@ -3,7 +3,7 @@
   const el = id => document.getElementById("tproxy-" + id);
   const ru = () => (window.muiGetAppliedLang?.() || window.muiGetLang?.() || "ru") === "ru";
   const tr = (r, e) => ru() ? r : e;
-  let view = null, busy = false, chosen = new Set(), loadedNetwork = null, networkChoices = [];
+  let view = null, busy = false, loadFailed = false, chosen = new Set(), loadedNetwork = null, networkChoices = [];
   function labels() {
     el("nav-label").textContent=tr("Настройки TProxy","TProxy Settings");
     if(document.getElementById("view-tproxy")?.classList.contains("active")) document.getElementById("crumb").textContent=el("nav-label").textContent;
@@ -32,7 +32,7 @@
   }
   function status(message) {el("status").textContent = message;}
   function actionButtons() {
-    const supported = view?.supported === true;
+    const supported = view?.supported === true && !loadFailed;
     el("apply").disabled=busy || !supported || !el("network").value || (el("scope").value==="selected" && chosen.size===0) || ((view?.config?.wanOptions||[]).length>0 && !el("outbound").value);
     el("disable").disabled=busy || !supported || !view?.config?.enabled;
     el("network").disabled=busy || !supported;
@@ -135,12 +135,20 @@
   }
   async function load() {
     if(busy)return;
-    busy=true;actionButtons();
-    try {render(await fetchAPI());} catch(e){status(e.message);}
+    busy=true;loadFailed=false;actionButtons();
+    status(tr("Загрузка настроек TProxy…","Loading TProxy settings…"));
+    try {
+      const v=await fetchAPI();
+      if(!v || typeof v.supported!=="boolean" || !v.config)throw new Error(tr("Некорректный ответ сервера","Invalid server response"));
+      render(v);
+    } catch(e){
+      loadFailed=true;
+      status(tr("Не удалось загрузить настройки TProxy. Нажмите «Обновить». ","Could not load TProxy settings. Click Refresh. ")+(e?.message||""));
+    }
     finally{busy=false;actionButtons();}
   }
   async function change(enabled) {
-    if(busy||!view?.supported)return;
+    if(busy||loadFailed||!view?.supported)return;
     const n=selection();const c=view.config||{};
     if(enabled && (!n||(el("scope").value==="selected" && !chosen.size)||((c.wanOptions||[]).length && !el("outbound").value)))return;
     const input={enabled,interface:n?.interface||c.interface||"",subnet:n?.subnet||c.subnet||"",clients:el("scope").value==="selected"?Array.from(chosen):[]};
@@ -165,7 +173,15 @@
   el("onearm").onchange=()=>{chosen.clear();loadedNetwork=null;renderNetworkOptions();renderOutboundOptions(view?.config?.outbound||"");renderClients();};
   el("outbound").onchange=actionButtons;
   el("scope").onchange=renderClients;
-  window.addEventListener("mui-langchange",()=>{const selected=el("outbound").value;labels();renderOutboundOptions(selected);renderClients();});
+  window.addEventListener("mui-langchange",()=>{
+    const selected=el("outbound").value;labels();
+    if(view){renderOutboundOptions(selected);renderClients();}
+    else if(!busy&&!loadFailed){status(tr("Откройте вкладку или нажмите «Обновить» для загрузки настроек.","Open this tab or click Refresh to load settings."));actionButtons();}
+  });
   window.MUITProxy={load};
   labels();
+  actionButtons();
+  // Navigation can happen before this later script has finished loading.
+  // The main page's optional MUITProxy.load() then did nothing; recover here.
+  if(document.getElementById("view-tproxy")?.classList.contains("active"))load();
 })();
