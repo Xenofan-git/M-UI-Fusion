@@ -558,10 +558,15 @@ func (m *CoreManager) applyTProxy(c TProxySettings) error {
 		if e := m.tproxySetConfig(old); e != nil {
 			return fmt.Errorf("%v; rollback settings failed: %w", originalErr, e)
 		}
-		if e := m.restartCoreManaged(); e != nil {
-			return fmt.Errorf("%v; core rollback failed: %w", originalErr, e)
-		}
-		return originalErr
+        if e := m.restartCoreManaged(); e != nil {
+            return fmt.Errorf("%v; core rollback failed: %w", originalErr, e)
+        }
+        if old.Enabled {
+            if e:=m.tproxyWaitListener();e!=nil{return fmt.Errorf("%v; rollback listener failed: %w",originalErr,e)}
+            if e:=m.syncTProxyWAN(old);e!=nil{return fmt.Errorf("%v; rollback WAN sync failed: %w",originalErr,e)}
+            if e:=m.tproxyVerify();e!=nil{return fmt.Errorf("%v; rollback verification failed: %w",originalErr,e)}
+        }
+        return originalErr
 	}
 	return nil
 }
