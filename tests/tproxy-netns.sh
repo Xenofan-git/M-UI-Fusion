@@ -42,6 +42,7 @@ if [[ "${MUI_TPROXY_ONEARM:-}" == 1 ]]; then
  proxy_dir=$(mktemp -d)
  cat > "$proxy_dir/config.yaml" <<'YAML'
 socks-port: 1080
+mixed-port: 1081
 allow-lan: true
 bind-address: "10.77.44.254"
 mode: direct
@@ -93,6 +94,8 @@ def http_conn(c):
     part=c.recv(4096)
     if not part:return
     data+=part
+   if data.startswith(b"GET /health "):
+    c.sendall(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");return
    c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nOK")
    time.sleep(15)
   except OSError:pass

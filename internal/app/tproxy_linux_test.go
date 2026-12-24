@@ -69,8 +69,8 @@ func TestTProxyIsolatedRealMihomo(t *testing.T) {
  if oneArm {
   m.state.Outbounds=[]MihomoOutbound{
    {ID:"fixture",Name:"test-exit",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
-   {ID:"fixture2",Name:"test-exit-alt",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
-   {ID:"fixture3",Name:"test-auto",Kind:"group",Type:"fallback",Proxies:[]string{"test-exit","test-exit-alt"},Interval:15},
+   {ID:"fixture2",Name:"test-exit-alt",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1081,UDP:true},
+   {ID:"fixture3",Name:"test-auto",Kind:"group",Type:"fallback",Proxies:[]string{"test-exit","test-exit-alt"},Interval:3,Timeout:1500,TestURL:"http://198.18.44.2/health"},
    {ID:"fixture4",Name:"test-russia",Kind:"proxy",Type:"socks5",Server:"10.77.44.254",Port:1080,UDP:true},
    {ID:"fixture5",Name:"test-russia-auto",Kind:"group",Type:"select",Proxies:[]string{"test-russia","test-exit-alt"}},
   }
@@ -192,6 +192,26 @@ print("ready",flush=True);time.sleep(15)
   c=m.tproxySnapshot()
   if len(c.WANOptions)!=3 || c.Outbound!="test-auto"{t.Fatal("WAN mode or mappings not preserved")}
   probe("tcp",true);probe("udp",true)
+  go m.monitorTProxy()
+  awaitMode:=func(member,category string){
+   deadline:=time.Now().Add(25*time.Second)
+   for time.Now().Before(deadline){
+    master,e:=m.coreGet("/proxies/test-auto");rule,e2:=m.coreGet("/proxies/test-russia-auto")
+    if e==nil && e2==nil && master.(map[string]any)["now"]==member && rule.(map[string]any)["now"]==category{return}
+    time.Sleep(250*time.Millisecond)
+   }
+   t.Fatalf("master and rule selector did not converge to %s / %s",member,category)
+  }
+  awaitMode("test-exit","test-russia")
+  if out,e:=tproxyCmd("","nft","add","table","inet","lab_block");e!=nil{t.Fatalf("fixture block: %s %v",out,e)}
+  defer tproxyCmd("","nft","delete","table","inet","lab_block")
+  if out,e:=tproxyCmd("","nft","add","chain","inet","lab_block","output","{ type filter hook output priority 0; policy accept; }");e!=nil{t.Fatalf("fixture chain: %s %v",out,e)}
+  if out,e:=tproxyCmd("","nft","add","rule","inet","lab_block","output","ip","daddr","10.77.44.254","tcp","dport","1080","reject");e!=nil{t.Fatalf("fixture reject: %s %v",out,e)}
+  awaitMode("test-exit-alt","test-exit-alt")
+  probe("tcp",true);probe("udp",true)
+  if out,e:=tproxyCmd("","nft","flush","chain","inet","lab_block","output");e!=nil{t.Fatalf("fixture recovery: %s %v",out,e)}
+  awaitMode("test-exit","test-russia")
+  t.Log("automatic master and category selection failover and failback verified")
   t.Log("real dedicated outbound selection and implicit mapping preservation verified")
  }
  if err := m.stopCore(); err != nil {
