@@ -84,7 +84,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await row.locator('.tproxy-target-option[data-value="@MUI-TPROXY-CURRENT-WAN"]').click();
  await page.locator("#tproxy-apply").click();
  assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[{mac:"02:12:34:56:78:90",name:"Test Phone",outbound:"@MUI-TPROXY-CURRENT-WAN"}]);
- await row.locator("button").click();
+ await row.getByRole("button",{name:"Remove",exact:true}).click();
  await page.locator("#tproxy-apply").click();
  assert.deepEqual((await page.evaluate(()=>requests.at(-1))).individualRoutes,[]);
  await page.close();console.log('PASS TProxy settings, MAC individual assignment, persistence, deletion and enable/disable '+width);
