@@ -1,13 +1,14 @@
 name: Authentication button contrast
 on:
   push:
-    branches: [fix/auth-save-contrast-20261223]
+    branches: [fix/auth-save-contrast-20261223, fix/inbound-add-contrast-20261225]
   pull_request:
     paths:
       - 'web/action-button-feedback.css'
       - 'web/index.html'
       - 'web/login.html'
       - 'tests/auth-save-contrast-browser.cjs'
+      - 'tests/inbound-add-contrast-browser.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,3 +24,4 @@ jobs:
           node tests/mihomo-basics-russian.cjs
           node tests/panel-settings-ru.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/auth-save-contrast-browser.cjs
+          MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/inbound-add-contrast-browser.cjs

@@ -580,3 +580,52 @@ html body #settings-pane-authentication #credentials-form #save-credentials::aft
   content: none !important;
   opacity: 0 !important;
 }
+
+/* Inbounds: the add action must remain legible on old Chromium too.
+   Paint background and text together instead of depending on optical layers
+   or color-mix. Keep each named palette's tested accent/foreground. */
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound {
+  --lb-fill: var(--skin-accent, #08745a) !important;
+  --lb-text: var(--skin-accentFg, #ffffff) !important;
+  background: var(--skin-accent, #08745a) !important;
+  background-image: none !important;
+  color: var(--skin-accentFg, #ffffff) !important;
+  -webkit-text-fill-color: var(--skin-accentFg, #ffffff) !important;
+  border: 1px solid var(--skin-accent, #075a46) !important;
+  text-shadow: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound:is(:hover,:active,:focus-visible):not(:disabled) {
+  --lb-fill: var(--skin-accentHover, #07634d) !important;
+  --lb-text: var(--skin-accentFg, #ffffff) !important;
+  background: var(--skin-accentHover, #07634d) !important;
+  background-image: none !important;
+  color: var(--skin-accentFg, #ffffff) !important;
+  -webkit-text-fill-color: var(--skin-accentFg, #ffffff) !important;
+  border-color: var(--skin-accentHover, #064f3e) !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound:focus-visible {
+  outline: 2px solid var(--skin-focus, #08745a) !important;
+  outline-offset: 3px !important;
+}
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound:disabled {
+  --lb-fill: #526b64 !important;
+  --lb-text: #ffffff !important;
+  background: #526b64 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  cursor: not-allowed !important;
+}
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound :is(svg,.sf-symbol) {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+  stroke: currentColor !important;
+}
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound::before,
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound::after {
+  content: none !important;
+  opacity: 0 !important;
+}
