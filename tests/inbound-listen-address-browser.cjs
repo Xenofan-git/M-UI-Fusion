@@ -4,6 +4,8 @@ const html=fs.readFileSync('web/index.html','utf8');
 const markup=html.match(/<div class="field inbound-listen-field">[\s\S]*?<\/div><\/div>/)[0];
 const limitMarkup=html.match(/<div class="field"><label for="inbound-total-gb"[\s\S]*?<\/div>/)[0];
 assert(fs.readFileSync('web/i18n.js','utf8').includes('Вы можете установить лимит суммарного трафика входящего подключения (приём + передача). 0 — без ограничения. Если указать 100, лимит составит 100 ГБ'));
+assert(limitMarkup.includes('data-i18n="inbounds.trafficLimitGb">Traffic Limit (GB)'));
+assert(fs.readFileSync('web/i18n.js','utf8').includes("'inbounds.trafficLimitGb':'Лимит трафика (ГБ)'"));
 const start=html.indexOf('    function configureInboundListenPicker()'),end=html.indexOf('    function openDrawer(id=null)',start);
 assert(start>=0&&end>start);
 const script=html.slice(start,end);
