@@ -1,4 +1,4 @@
-name: Native AMD64 installer smoke
+name: Native v1.0.3 public installer smoke
 on:
   pull_request:
     branches: [main]
@@ -10,9 +10,17 @@ on:
 permissions:
   contents: read
 jobs:
-  ubuntu-amd64:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  native-public:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Installer readiness regressions
@@ -21,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = "${{ matrix.arch }}"
           test ! -e /usr/local/m-ui
           log="$(mktemp -d)"
           cleanup() {
@@ -29,18 +37,33 @@ jobs:
             rm -rf "$log"
           }
           trap cleanup EXIT
-          sudo bash install.sh --version v1.0.1 --no-ssl >"$log/install" 2>&1
+          sudo bash install.sh --version v1.0.2 --no-ssl >"$log/install" 2>&1
           grep -Fq 'local login page verified' "$log/install"
           grep -Fq 'Assigned IPv4 login check: PASS' "$log/install"
           sudo systemctl is-active --quiet m-ui
+          test "$(sudo /usr/local/m-ui/m-ui version)" = v1.0.2
           sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$log/before"
-          sudo bash install.sh --version v1.0.1 --update --no-ssl >"$log/update" 2>&1
+          sudo bash install.sh --version v1.0.3 --update --no-ssl >"$log/update" 2>&1
           grep -Fq 'local login page verified' "$log/update"
           sudo python3 -c 'import json; s=json.load(open("/usr/local/m-ui/data/state.json")); print(json.dumps(s["settings"],sort_keys=True))' >"$log/after"
           cmp "$log/before" "$log/after"
+          test "$(sudo /usr/local/m-ui/m-ui version)" = v1.0.3
+          sudo systemctl is-active --quiet m-ui
           sudo bash install.sh --remove >"$log/remove" 2>&1
           test ! -e /usr/local/m-ui/m-ui
           test ! -e /usr/local/m-ui/mihomo
           sudo test -f /usr/local/m-ui/data/state.json
           ! systemctl is-active --quiet m-ui
-          echo "PASS: real AMD64 installation, assigned IPv4 readiness, update preserves settings, removal retains data"
+          echo "PASS: public v1.0.2 to v1.0.3 update preserves settings, removal retains data"
+          # This is a dedicated ephemeral CI runner. Remove its retained
+          # test-only data to exercise a genuinely fresh v1.0.3 installation.
+          sudo rm -rf /usr/local/m-ui
+          sudo bash install.sh --version v1.0.3 --no-ssl >"$log/fresh" 2>&1
+          grep -Fq 'local login page verified' "$log/fresh"
+          grep -Fq 'Assigned IPv4 login check: PASS' "$log/fresh"
+          sudo systemctl is-active --quiet m-ui
+          test "$(sudo /usr/local/m-ui/m-ui version)" = v1.0.3
+          sudo bash install.sh --remove >"$log/fresh-remove" 2>&1
+          sudo test -f /usr/local/m-ui/data/state.json
+          ! systemctl is-active --quiet m-ui
+          echo "PASS: clean public v1.0.3 installation and removal"
