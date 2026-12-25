@@ -2674,6 +2674,8 @@ m-ui 界面多语言核心（简体中文 / 繁體中文 / English / 日本語 /
   Object.assign(DICT.en,{'mihomo.tabProviderSources':'Subscriptions'});
   Object.assign(DICT['zh-CN'],{'mihomo.tabProviderSources':'订阅源'});
 
+  Object.assign(DICT['ru'],{'inbounds.listenLoopback':'только это устройство','inbounds.listenAllIPv4':'все IPv4-интерфейсы','inbounds.listenAllIPv6':'все IPv6-интерфейсы','inbounds.listenManual':'Ввести вручную','inbounds.listenManualInput':'Ввести IP вручную'});
+  Object.assign(DICT['en'],{'inbounds.listenLoopback':'this device only','inbounds.listenAllIPv4':'all IPv4 interfaces','inbounds.listenAllIPv6':'all IPv6 interfaces','inbounds.listenManual':'Enter manually','inbounds.listenManualInput':'Enter IP manually'});
   function muiGetLang() {
     var stored = null;
     try { stored = localStorage.getItem('mui-language'); } catch (e) {}

@@ -12,7 +12,7 @@ const keys=[
  'static/color-skins.css?v=116',
  'static/mihomo-settings.css?v=146',
  'static/mihomo-settings.js?v=142',
- 'static/i18n.js?v=128',
+ 'static/i18n.js?v=129',
  'static/i18n-locales.js?v=122'
 ];
 for(const asset of keys)assert.ok(html.includes(asset),'missing cache-busting for '+asset);

@@ -635,3 +635,9 @@ html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbou
   content: none !important;
   opacity: 0 !important;
 }
+
+/* Listening address choice stays within the inbound form in every theme. */
+#inbound-form .inbound-listen-field{min-width:0}
+#inbound-form .inbound-listen-field select,#inbound-form .inbound-listen-field input{width:100%;max-width:100%;min-width:0}
+#inbound-form .inbound-listen-field input[hidden]{display:none!important}
+#inbound-listen-select option{background:var(--surface,#182630);color:var(--text-strong,#f2f5f6)}

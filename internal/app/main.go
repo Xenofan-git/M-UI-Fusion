@@ -1078,6 +1078,7 @@ func (a *App) panelRoutes(serveSubscriptions bool) http.Handler {
 	mux.HandleFunc("/api/traffic/reset", a.auth(a.handleTrafficReset))
 	mux.HandleFunc("/api/tools/uuid", a.auth(a.handleNewUUID))
 	mux.HandleFunc("/api/tools/inbound-port", a.auth(a.handleAvailableInboundPort))
+	mux.HandleFunc("/api/tools/inbound-listen-addresses", a.auth(a.handleInboundListenAddresses))
 	mux.HandleFunc("/api/tools/subscription-path", a.auth(a.handleNewSubscriptionPath))
 	mux.HandleFunc("/api/tools/cross-panel-subscription-path", a.auth(a.handleNewCrossPanelSubscriptionPath))
 	mux.HandleFunc("/api/cross-subscriptions", a.auth(a.handleCrossSubscriptions))

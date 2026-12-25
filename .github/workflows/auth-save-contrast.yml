@@ -9,6 +9,7 @@ on:
       - 'web/login.html'
       - 'tests/auth-save-contrast-browser.cjs'
       - 'tests/inbound-add-contrast-browser.cjs'
+      - 'tests/inbound-listen-address-browser.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,3 +26,4 @@ jobs:
           node tests/panel-settings-ru.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/auth-save-contrast-browser.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/inbound-add-contrast-browser.cjs
+          MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/inbound-listen-address-browser.cjs
