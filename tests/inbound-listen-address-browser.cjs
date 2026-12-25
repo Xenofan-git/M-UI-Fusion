@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright-core');
 const html=fs.readFileSync('web/index.html','utf8');
-const markup=html.match(/<div class="field inbound-listen-field">[\s\S]*?<\/div>/)[0];
+const markup=html.match(/<div class="field inbound-listen-field">[\s\S]*?<\/div><\/div>/)[0];
 const start=html.indexOf('    function configureInboundListenPicker()'),end=html.indexOf('    function openDrawer(id=null)',start);
 assert(start>=0&&end>start);
 const script=html.slice(start,end);
@@ -11,7 +11,7 @@ const styles=[...html.matchAll(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>|<link rel
  try{
  for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:900}});
-  await page.setContent('<html data-ui-theme="liquid"><head><style>'+styles+'</style></head><body><div id="drawer-backdrop" class="open"><form id="inbound-form">'+markup+'</form></div></body></html>');
+  await page.setContent('<html data-ui-theme="liquid"><head><style>'+styles+'</style></head><body><div id="drawer-backdrop" class="drawer-backdrop open"><aside class="drawer"><form id="inbound-form"><div class="form-grid">'+markup+'<div class="field"><label>Port</label><input name="port" value="43428"></div></div></form></aside></div></body></html>');
   await page.evaluate(script=>{
     window.$=id=>document.querySelector(id);window.app={};window.muiT=k=>k;window.pending=[];
     window.api=path=>{if(path!=='/api/tools/inbound-listen-addresses')throw Error('wrong endpoint');return new Promise(resolve=>pending.push(resolve));};
@@ -28,6 +28,9 @@ const styles=[...html.matchAll(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>|<link rel
   await sel.selectOption('192.168.10.148');assert.equal(await input.inputValue(),'192.168.10.148');
   await sel.selectOption('__manual__');assert.equal(await input.isVisible(),true);await input.fill('192.168.99.7');
   assert.equal(await input.inputValue(),'192.168.99.7');
+  const layout=await page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,w:r.width,y:r.y,b:r.bottom}};return {select:rect('#inbound-listen-select'),manual:rect('[name=listen]'),port:rect('[name=port]')}});
+  assert(Math.abs(layout.manual.x-layout.select.x)<1,JSON.stringify(layout));assert(Math.abs(layout.manual.x-layout.port.x)<1,JSON.stringify(layout));assert(Math.abs(layout.manual.w-layout.select.w)<1,JSON.stringify(layout));assert(layout.manual.y>=layout.select.b+4,JSON.stringify(layout));
+
   await open('192.168.99.7');await reply([{address:'192.168.1.250',interface:'eth0'}]);await page.waitForFunction(()=>Array.from(document.querySelector('#inbound-listen-select').options).some(o=>o.value==='192.168.1.250'));
   assert.equal(await sel.inputValue(),'__manual__');assert.equal(await input.inputValue(),'192.168.99.7');
   assert.equal(await sel.locator('option[value="192.168.10.148"]').count(),0);
