@@ -25,6 +25,9 @@ const text='В автоматическом режиме используетс�
   assert.equal(await menu.locator('li .tproxy-wan-help').count(),2);
   assert.equal(await menu.locator('li').filter({hasText:'Только'}).locator('.tproxy-wan-help').count(),0);
   assert.equal(await picker.locator('.tproxy-wan-help').count(),1);
+  const gap=await picker.evaluate(e=>{const label=e.querySelector('.mui-select-value'),badge=e.querySelector('.tproxy-wan-help'),range=document.createRange();range.selectNodeContents(label);return badge.getBoundingClientRect().left-Math.min(label.getBoundingClientRect().right,range.getBoundingClientRect().right);});
+  assert(gap>=0&&gap<=8,'badge must sit immediately after selected label; gap='+gap);
+
   for(const mode of ['light','dark','ultra-dark']){
    await page.evaluate(mode=>{document.documentElement.dataset.theme=mode;document.body.classList.toggle('dark',mode!=='light');document.documentElement.classList.toggle('dark',mode!=='light');},mode);
    for(const badge of await menu.locator('.tproxy-wan-help').all()){

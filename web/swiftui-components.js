@@ -213,6 +213,7 @@
     wrap.mui.value.textContent = option ? option.textContent : '';
     if(select.id==='tproxy-outbound'){
       var help=wanHelp(select,option),badge=wrap.mui.selectedWANBadge;
+      wrap.classList.toggle('tproxy-wan-auto',!!help);
       if(help!==(wrap.mui.selectedWANHelp||'')){
         if(badge){if(wanHintAnchor===badge)hideWANHint();badge.remove();}
         wrap.mui.selectedWANBadge=null;wrap.mui.selectedWANHelp=help;
