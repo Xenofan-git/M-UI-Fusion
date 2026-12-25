@@ -10,6 +10,10 @@ on:
       - 'tests/auth-save-contrast-browser.cjs'
       - 'tests/inbound-add-contrast-browser.cjs'
       - 'tests/inbound-listen-address-browser.cjs'
+      - 'web/tproxy.js'
+      - 'web/swiftui-components.js'
+      - 'web/tproxy-picker.css'
+      - 'tests/tproxy-wan-hint-browser.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,3 +31,4 @@ jobs:
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/auth-save-contrast-browser.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/inbound-add-contrast-browser.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/inbound-listen-address-browser.cjs
+          MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/tproxy-wan-hint-browser.cjs

@@ -213,8 +213,8 @@
   function renderOutboundOptions(selected="") {
     const outbound=el("outbound");outbound.replaceChildren();
     const mappings=view?.config?.wanOptions||[];
-    const add=(value,text,disabled=false)=>{
-      const op=document.createElement("option");op.value=value;op.textContent=text;op.disabled=disabled;outbound.append(op);
+    const add=(value,text,disabled=false,help="")=>{
+      const op=document.createElement("option");op.value=value;op.textContent=text;op.disabled=disabled;if(help)op.dataset.tproxyWanHelp=help;outbound.append(op);
     };
     if(mappings.length){
       el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
@@ -222,7 +222,8 @@
       if(!mappings.some(o=>o.outbound===selected))add("",tr("Выбрать режим WAN","Select WAN mode"),true);
       for(const o of mappings){
         const label=o.mode==="manual"?tr("Только ","Only ")+o.interface:tr("Автоматически (","Automatic (")+o.interface+tr(" основной)"," preferred)");
-        add(o.outbound,label);
+        const help=o.mode==="auto-primary"?tr("В автоматическом режиме используется выбранный основной интерфейс. При его недоступности трафик временно перенаправляется через резервный интерфейс. После восстановления основного интерфейса переключение обратно происходит автоматически.","Automatic mode uses the selected primary interface. If it becomes unavailable, traffic is temporarily redirected through the backup interface. When the primary interface recovers, traffic switches back automatically."):"";
+        add(o.outbound,label,false,help);
       }
     }else if(el("onearm").checked){
       el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");

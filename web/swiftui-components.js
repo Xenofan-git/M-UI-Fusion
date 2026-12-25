@@ -98,6 +98,48 @@
   /* ===== 3. SwiftUI Picker 下拉选择器系统 ===== */
   var valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
   var openWrap = null;
+  // TProxy WAN hints are explicitly opted in by its automatic options only.
+  // The tooltip lives outside the scrollable picker so it cannot be clipped.
+  var wanHint = null, wanHintAnchor = null;
+  function hideWANHint(){
+    if(wanHintAnchor) wanHintAnchor.removeAttribute('aria-describedby');
+    if(wanHint) wanHint.remove();
+    wanHint = null; wanHintAnchor = null;
+  }
+  function showWANHint(anchor,text){
+    hideWANHint();
+    if(!anchor.isConnected || !text) return;
+    var tip=document.createElement('div');
+    tip.id='tproxy-wan-tip';tip.className='tproxy-wan-tip';tip.setAttribute('role','tooltip');
+    tip.textContent=text;document.body.appendChild(tip);
+    wanHint=tip;wanHintAnchor=anchor;anchor.setAttribute('aria-describedby',tip.id);
+    var a=anchor.getBoundingClientRect(),r=tip.getBoundingClientRect(),gap=8;
+    var left=a.right+gap,top=a.top;
+    if(left+r.width>window.innerWidth-gap) left=a.left-r.width-gap;
+    if(left<gap){left=Math.max(gap,Math.min(a.left,window.innerWidth-r.width-gap));top=a.bottom+gap;}
+    if(top+r.height>window.innerHeight-gap) top=Math.max(gap,a.top-r.height-gap);
+    tip.style.left=Math.max(gap,Math.min(left,window.innerWidth-r.width-gap))+'px';
+    tip.style.top=Math.max(gap,Math.min(top,window.innerHeight-r.height-gap))+'px';
+  }
+  function wanHelp(select,option){
+    return select.id==='tproxy-outbound' ? (option?.dataset.tproxyWanHelp||'') : '';
+  }
+  function wanBadge(text){
+    var badge=document.createElement('span');
+    badge.className='tproxy-wan-help';badge.textContent='!';badge.tabIndex=0;
+    badge.setAttribute('role','note');badge.setAttribute('aria-label',text);
+    badge.addEventListener('mouseenter',function(){showWANHint(badge,text);});
+    badge.addEventListener('mouseleave',function(){if(wanHintAnchor===badge)hideWANHint();});
+    badge.addEventListener('focus',function(){showWANHint(badge,text);});
+    badge.addEventListener('blur',function(){if(wanHintAnchor===badge)hideWANHint();});
+    badge.addEventListener('click',function(e){e.stopPropagation();e.preventDefault();showWANHint(badge,text);});
+    badge.addEventListener('keydown',function(e){
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();showWANHint(badge,text);}
+      if(e.key==='Escape'){hideWANHint();}
+    });
+    return badge;
+  }
+
 
   function isSkipped(select){
     return select.multiple || select.size > 1 || !!select.querySelector('optgroup') || select.hasAttribute('data-no-swift-picker');
@@ -109,12 +151,13 @@
     var out = '';
     for(var i = 0; i < select.options.length; i++){
       var option = select.options[i];
-      out += option.value + '|' + option.textContent + '|' + (option.hidden ? 1 : 0) + '|' + (option.disabled ? 1 : 0) + ';';
+      out += option.value + '|' + option.textContent + '|' + (option.hidden ? 1 : 0) + '|' + (option.disabled ? 1 : 0) + '|' + wanHelp(select,option) + ';';
     }
     return out + (select.disabled ? 1 : 0);
   }
 
   function closeAll(){
+    hideWANHint();
     if(!openWrap) return;
     openWrap.classList.remove('swift-picker-open');
     if(openWrap.mui && openWrap.mui.menu) openWrap.mui.menu.hidden = true;
@@ -151,6 +194,14 @@
       html += '<li data-index="' + i + '" class="' + (option.selected ? 'mui-selected' : '') + (option.disabled ? ' mui-disabled' : '') + '" role="option">' + option.textContent.replace(/[&<>]/g, function(ch){ return ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : '&gt;'; }) + '</li>';
     }
     menu.innerHTML = html || '<li class="mui-empty"></li>';
+    if(select.id==='tproxy-outbound'){
+      if(wanHintAnchor && menu.contains(wanHintAnchor))hideWANHint();
+      Array.from(menu.children).forEach(function(item){
+        if(item.dataset.index===undefined)return;
+        var help=wanHelp(select,select.options[Number(item.dataset.index)]);
+        if(help){item.classList.add('tproxy-wan-option');item.appendChild(wanBadge(help));}
+      });
+    }
     wrap.mui.sig = signature(select);
   }
 
@@ -160,6 +211,14 @@
     wrap.classList.toggle('swift-picker-disabled', select.disabled);
     var option = select.options[select.selectedIndex];
     wrap.mui.value.textContent = option ? option.textContent : '';
+    if(select.id==='tproxy-outbound'){
+      var help=wanHelp(select,option),badge=wrap.mui.selectedWANBadge;
+      if(help!==(wrap.mui.selectedWANHelp||'')){
+        if(badge){if(wanHintAnchor===badge)hideWANHint();badge.remove();}
+        wrap.mui.selectedWANBadge=null;wrap.mui.selectedWANHelp=help;
+        if(help){badge=wanBadge(help);wrap.mui.value.after(badge);wrap.mui.selectedWANBadge=badge;}
+      }
+    }
     if(signature(select) !== wrap.mui.sig) rebuild(wrap);
     else {
       var items = wrap.mui.menu.children;
@@ -262,9 +321,11 @@
     if(event.key === 'Escape') closeAll();
   });
   document.addEventListener('scroll', function(){
+    hideWANHint();
     if(openWrap) position(openWrap);
   }, true);
   window.addEventListener('resize', function(){
+    hideWANHint();
     if(openWrap) position(openWrap);
   });
   document.addEventListener('reset', function(event){

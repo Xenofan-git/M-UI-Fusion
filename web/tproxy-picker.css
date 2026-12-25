@@ -94,3 +94,10 @@ html[data-ui-theme="md3"][data-theme="ultra-dark"] #tproxy-individual-list .tpro
   background:var(--tp-disabled)!important;color:var(--tp-disabled-fg)!important;-webkit-text-fill-color:var(--tp-disabled-fg)!important;
   opacity:1!important;cursor:not-allowed!important;
 }
+
+/* Help badges exclusively on automatic WAN options, inside the existing picker. */
+.tproxy-wan-help{display:inline-flex!important;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:12px;height:12px;margin-left:6px;vertical-align:middle;border:1px solid currentColor;border-radius:50%;font:700 9px/1 Arial,sans-serif;cursor:help;color:inherit!important}
+.tproxy-wan-help:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.swift-picker-menu li.tproxy-wan-option{white-space:normal;overflow-wrap:anywhere}
+.tproxy-wan-tip{position:fixed;z-index:9999;box-sizing:border-box;width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;padding:10px 12px;border:1px solid #aab6c5;border-radius:9px;background:#fff;color:#263244;font:400 14px/1.5 Arial,sans-serif;text-align:left;white-space:normal;overflow-wrap:anywhere;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none}
+html[data-theme="dark"] .tproxy-wan-tip,html[data-theme="ultra-dark"] .tproxy-wan-tip,body.dark .tproxy-wan-tip{background:#202b3a;color:#f3f5f9;border-color:#657489}
