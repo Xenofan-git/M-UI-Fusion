@@ -41,7 +41,7 @@ jobs:
       - name: Prepare candidate binary
         run: |
           mkdir out
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -X main.version=v1.0.2-tproxy-onearm-candidate' -o out/m-ui-linux-arm64 .
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -X main.version=v1.0.3-tproxy-onearm-candidate' -o out/m-ui-linux-arm64 .
           (cd out; sha256sum m-ui-linux-arm64 > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:

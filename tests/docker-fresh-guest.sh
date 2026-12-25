@@ -51,7 +51,7 @@ if [[ "$stage" == initial ]]; then
   fi
   docker info >/dev/null
   ! docker container inspect "$name" >/dev/null 2>&1
-  ! docker image inspect ghcr.io/xenofan-git/m-ui-fusion:v1.0.2 >/dev/null 2>&1
+  ! docker image inspect ghcr.io/xenofan-git/m-ui-fusion:v1.0.3 >/dev/null 2>&1
   grep -Ei 'required|No such image|No such object' "$work/bootstrap.log" | grep -Eiq 'No such (image|object)'
   docker image load -i "$payload/candidate.tar.gz" >"$work/image-load.log" 2>&1
   bash "$work/docker-install.sh" --install --local-image --port 45203 >"$work/install.log" 2>&1
@@ -60,7 +60,7 @@ if [[ "$stage" == initial ]]; then
  systemctl is-active --quiet docker
  systemctl is-enabled --quiet docker
  stage=image-identity
- loaded="$(docker image inspect --format '{{.Id}}' ghcr.io/xenofan-git/m-ui-fusion:v1.0.2)"
+ loaded="$(docker image inspect --format '{{.Id}}' ghcr.io/xenofan-git/m-ui-fusion:v1.0.3)"
  [[ "$(docker inspect --format '{{.Image}} {{.State.Running}}' "$name")" == "$loaded true" ]]
  docker exec "$name" sha256sum /opt/m-ui/bin/m-ui /opt/m-ui/core/mihomo | cut -d' ' -f1 > "$work/actual-image-files.sha"
  cmp "$work/image-files.sha" "$work/actual-image-files.sha"

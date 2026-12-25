@@ -56,11 +56,11 @@ sudo /usr/local/m-ui/m-ui version       # если бинарник уже ус�
 
 ```bash
 curl -fL --retry 3 \
-  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.2/install.sh \
+  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.3/install.sh \
   -o /tmp/m-ui-fusion-install.sh
 bash -n /tmp/m-ui-fusion-install.sh
 less /tmp/m-ui-fusion-install.sh  # просмотр по желанию; выход клавишей q
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.2 --listen-ip 127.0.0.1 --port 34567 --no-ssl
+sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.3 --listen-ip 127.0.0.1 --port 34567 --no-ssl
 ```
 
 Установщик определяет архитектуру Linux-сервера, скачивает подходящий релиз и проверяет `SHA256SUMS`, затем устанавливает ядро Mihomo, службу `m-ui` (systemd/OpenRC) и генерирует **уникальные** имя пользователя, пароль, адрес и путь панели. Сохраните их в безопасном месте. **Если не задать параметр --listen-ip**, панель по умолчанию слушает все интерфейсы: **не открывайте её порт в интернет без TLS, авторизации и ограничений доступа**. При необходимости можно ограничить привязку интерфейсом сервера через `--listen-ip SERVER_LOCAL_IP` (замените `SERVER_LOCAL_IP` фактическим локальным IP сервера).
@@ -108,10 +108,10 @@ sudo systemctl start m-ui
 
 ```bash
 curl -fL --retry 3 \
-  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.2/install.sh \
+  https://github.com/Xenofan-git/M-UI-Fusion/releases/download/v1.0.3/install.sh \
   -o /tmp/m-ui-fusion-install.sh
 bash -n /tmp/m-ui-fusion-install.sh
-sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.2
+sudo bash /tmp/m-ui-fusion-install.sh --update --version v1.0.3
 ```
 
 Установщик сохраняет существующие `state.json`, `config.yaml`, входящие подключения, правила, подписки и балансировщики, перед заменой создаёт проверенный снимок данных (при ошибке отменяет обновление и запускает прежнюю службу, если она работала) и оставляет установленное ядро Mihomo, если не указан `--update-mihomo`. В дальнейшем после установки нашего менеджера можно использовать `sudo m-ui update --version ТЕГ`; менеджер этого форка получает установщик из `Xenofan-git/M-UI-Fusion`.
@@ -181,7 +181,7 @@ sudo systemctl status m-ui --no-pager
 Предпочтительно запустить официальную команду быстрой установки из [README](../README.md#быстрая-установка-одной-командой-linux) и выбрать пункт 3, либо использовать скачанный установщик с явным действием:
 
 ```bash
-sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.2 --remove
+sudo bash /tmp/m-ui-fusion-install.sh --version v1.0.3 --remove
 ```
 
 От root sudo не нужен. Удаляются служба, её автозапуск, бинарники M-UI Fusion и комплектного Mihomo, менеджер и его ссылка. Каталог /usr/local/m-ui/data, настройки и резервные копии сохраняются. Чтобы восстановить панель после такого удаления, выполните --update с официальным установщиком. Чистая переустановка (--reinstall) вместо этого создаёт новые настройки и учётные данные, сохраняя прежний каталог данных отдельно. Перед любой операцией сохраните независимый backup; не удаляйте внешние сертификаты, другие службы и пакеты.

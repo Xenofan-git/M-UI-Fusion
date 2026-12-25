@@ -38,7 +38,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Build native candidate
         run: |
-          docker buildx build --platform linux/${{ matrix.arch }} --load --build-arg MUI_VERSION=v1.0.2 -t ghcr.io/xenofan-git/m-ui-fusion:v1.0.2 .
+          docker buildx build --platform linux/${{ matrix.arch }} --load --build-arg MUI_VERSION=v1.0.3 -t ghcr.io/xenofan-git/m-ui-fusion:v1.0.3 .
       - name: Prepare real Chromium update-button smoke
         if: matrix.arch == 'amd64'
         run: |
@@ -70,6 +70,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build native candidate for isolated VM
-        run: docker buildx build --platform linux/${{ matrix.arch }} --load --build-arg MUI_VERSION=v1.0.2 -t ghcr.io/xenofan-git/m-ui-fusion:v1.0.2 .
+        run: docker buildx build --platform linux/${{ matrix.arch }} --load --build-arg MUI_VERSION=v1.0.3 -t ghcr.io/xenofan-git/m-ui-fusion:v1.0.3 .
       - name: Install Docker and M-UI on a Docker-less guest; verify boot recovery
         run: bash tests/docker-fresh-vm.sh "${{ matrix.arch }}" "${{ matrix.distro }}"

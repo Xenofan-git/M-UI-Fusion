@@ -4,7 +4,7 @@
 Новая вкладка после настроек Mihomo. По умолчанию выключена. На нативном
 Linux с root, `ip`, `nft`, `ss` и поддержкой nftables TProxy выберите
 выделенный частный LAN/Wi-Fi интерфейс и его IPv4-подсеть. Интерфейсы
-маршрута по умолчанию, Tailscale и распространённые VPN-интерфейсы исключены.
+маршрута по умолчанию исключены в обычном режиме; одноинтерфейсная схема ниже требует явного разрешения. Tailscale и распространённые VPN-интерфейсы исключены.
 Выберите всех клиентов либо конкретные MAC-адреса и нажмите «Включить /
 применить». При первом включении Mihomo перезапускается. Существующие
 правила и группы используются без изменений. Системный трафик хоста
@@ -119,3 +119,52 @@ interface modes, never individual subscription servers. Older API clients
 that omit `wanOptions` retain the saved mapping; an explicit empty array
 clears it. A legacy one-arm configuration without a mapping keeps its saved
 outbound and shows a setup hint rather than the subscription's node list.
+
+### Индивидуальные маршруты / Individual client routes
+
+В разделе «Все клиенты» откройте «Индивидуальный маршрут». Добавьте MAC
+(можно выбрать обнаруженное устройство или ввести адрес вручную), название
+и исходящий маршрут. В списке сначала общий режим/текущий интерфейс, затем
+балансировщики, затем отдельные исходящие. Сохраните настройки TProxy.
+Назначение текущего интерфейса оставляет общие правила; явное подключение
+переопределяет общие правила на локальном WAN. В делегированном WAN
+(например, отдельный SOCKS5 другого прокси) применяются правила делегата;
+чтобы разрешить локальные индивидуальные маршруты для ручного WAN,
+используйте localClientRoutes: true. Автоматический режим возвращает
+исключения при возврате на локальный канал. IP клиента может изменяться,
+но MAC должен быть видим на входящем Ethernet-сегменте. Маршрутизатор с NAT
+скрывает MAC клиентов; случайные MAC необходимо обновлять вручную.
+
+При двух каналах задайте автогруппы типа fallback с ручными выходами
+в порядке предпочтения и interval/timeout/url в настройках балансировщика.
+Проверки WAN выполняет Mihomo независимо от Smart Health Monitor; M-UI
+сверяет фактический выбор каждую секунду. Для категорий, требующих выбора
+между локальными правилами и делегированным прокси, в каждом ручном
+WAN задайте ruleTargets, например {"DIRECT":"DIRECT","RUSSIA":"Russia"}
+для локального и {"DIRECT":"VPN eth1","RUSSIA":"VPN eth1"} для делегированного.
+Для каждого автоматического варианта задайте ruleTargets, ссылающиеся на
+существующие группы select, участники которых совпадают с ручными
+целями в порядке приоритета этого WAN. См. тесты tproxy Linux и браузерные
+сценарии. Не используйте фиктивные или циклические ссылки.
+
+Under All clients, open Individual route. Add a visible or manually
+entered MAC, friendly name and outbound target. The order is current
+interface/global rules, balancers, then standalone outbounds. Save TProxy
+settings. Choosing the current interface retains global rules; an explicit
+target overrides those rules on a local-policy WAN. A delegated WAN
+(for example a separate proxy's SOCKS5) follows its own routing rules;
+use localClientRoutes: true on a manual WAN to permit local client overrides.
+On failback to the local WAN, automatic mode restores those overrides.
+The client IP may change, but its MAC must be visible on the incoming
+Ethernet segment. NAT hides client MACs; update randomized MACs manually.
+
+Configure fallback groups with manual exits in priority order and their
+interval/timeout/url. Mihomo checks WAN reachability separately from Smart
+Health Monitor; M-UI reconciles the actual choice every second. For categories
+that need either local or delegated policy, each manual WAN can specify
+ruleTargets, e.g. {"DIRECT":"DIRECT","RUSSIA":"Russia"} for local routing
+and {"DIRECT":"VPN eth1","RUSSIA":"VPN eth1"} for delegated routing.
+Each automatic WAN's ruleTargets must reference existing select groups
+whose members match those manual rule targets in the WAN's priority order.
+See the isolated Linux and browser acceptance fixtures. Do not use
+invented or circular references.
