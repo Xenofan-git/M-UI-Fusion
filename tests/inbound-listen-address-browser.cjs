@@ -22,7 +22,7 @@ const styles=[...html.matchAll(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>|<link rel
   const help=page.locator('.inbound-limit-help'),tip=page.locator('#inbound-limit-tip');
   for(const mode of ['light','dark','ultra-dark']){
    await page.evaluate(mode=>{document.documentElement.dataset.theme=mode;document.documentElement.classList.toggle('dark',mode!=='light');document.body.classList.toggle('dark',mode!=='light');document.body.classList.toggle('ultra-dark',mode==='ultra-dark')},mode);
-   assert.equal(await tip.isVisible(),false);await help.hover();assert.equal(await tip.isVisible(),true);assert.match(await tip.innerText(),/0 means unlimited/);await page.mouse.move(0,0);assert.equal(await tip.isVisible(),false);await help.focus();assert.equal(await tip.isVisible(),true);await help.evaluate(e=>e.blur());
+   assert.equal(await tip.isVisible(),false);await help.hover();assert.equal(await tip.isVisible(),true);assert.match(await tip.innerText(),/0 means unlimited/);assert.equal(await tip.evaluate(e=>getComputedStyle(e).fontSize),'14px');assert.equal(await help.evaluate(e=>Math.round(e.getBoundingClientRect().width)),12);await page.mouse.move(0,0);assert.equal(await tip.isVisible(),false);await help.focus();assert.equal(await tip.isVisible(),true);await help.evaluate(e=>e.blur());
   }
   const sel=page.locator('#inbound-listen-select'),input=page.locator('[name=listen]');
   const open=ip=>page.evaluate(ip=>{document.querySelector('[name=listen]').value=ip;configureInboundListenPicker();},ip);
