@@ -291,6 +291,7 @@ func tproxyRules(c TProxySettings, replace bool) string {
 }
 
 func tproxyPreflight(c TProxySettings) error {
+ if err:=tproxyOtherOwnerCheck();err!=nil{return err}
 	state, err := tproxyHostInspect()
 	if err != nil {
 		return err
@@ -303,6 +304,8 @@ func tproxyPreflight(c TProxySettings) error {
 }
 
 func tproxyActivate(c TProxySettings) error {
+ unlock,err:=lockHostInterception();if err!=nil{return err};defer unlock()
+ if err:=tproxyOtherOwnerCheck();err!=nil{return err}
 	if err := tproxyValidateNetwork(c); err != nil {
 		return err
 	}
@@ -347,6 +350,7 @@ func tproxyActivate(c TProxySettings) error {
 }
 
 func tproxyVerifyHost(c TProxySettings) error {
+ if err:=tproxyOtherOwnerCheck();err!=nil{return err}
 	state, err := tproxyHostInspect()
 	if err != nil {
 		return err
@@ -388,6 +392,7 @@ func tproxyVerifyHost(c TProxySettings) error {
 }
 
 func tproxyDeactivate() error {
+ unlock,err:=lockHostInterception();if err!=nil{return err};defer unlock()
 	state, err := tproxyHostInspect()
 	if err != nil {
 		return err

@@ -115,6 +115,13 @@ assert s.recv(1024)==b"gateway-test"
 	}
 	t.Log("baseline before enable")
 	probe("tcp", true)
+	if _,err:=tproxyCmd("","nft","add","table","inet","hrcore_tproxy_v1");err!=nil{t.Fatal(err)}
+	if err:=m.applyTProxy(c);err==nil{t.Fatal("HydraRoute ownership did not block M-UI")}
+	if m.tproxySnapshot().Enabled {t.Fatal("conflict changed settings")}
+	if _,err:=tproxyCmd("","nft","delete","table","inet","hrcore_tproxy_v1");err!=nil{t.Fatal(err)}
+	if _,err:=tproxyCmd("","ip","-4","route","add","local","0.0.0.0/0","dev","lo","table","20436");err!=nil{t.Fatal(err)}
+	if err:=m.applyTProxy(c);err==nil{t.Fatal("pending HydraRoute policy did not block M-UI")}
+	if _,err:=tproxyCmd("","ip","-4","route","del","local","0.0.0.0/0","dev","lo","table","20436");err!=nil{t.Fatal(err)}
 	if err := m.applyTProxy(c); err != nil {
 		t.Fatal(err)
 	}
