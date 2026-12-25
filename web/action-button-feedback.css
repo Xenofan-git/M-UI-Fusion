@@ -593,6 +593,7 @@ html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbou
   -webkit-text-fill-color: var(--skin-accentFg, #ffffff) !important;
   border: 1px solid var(--skin-accent, #075a46) !important;
   text-shadow: none !important;
+  transition: box-shadow .15s ease !important;
   filter: none !important;
   opacity: 1 !important;
 }
@@ -623,6 +624,7 @@ html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbou
   color: var(--skin-accentFg, #ffffff) !important;
   -webkit-text-fill-color: var(--skin-accentFg, #ffffff) !important;
   stroke: currentColor !important;
+  transition: none !important;
 }
 html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound:disabled :is(svg,.sf-symbol) {
   color: #ffffff !important;
