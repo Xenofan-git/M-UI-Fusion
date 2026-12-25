@@ -48,5 +48,5 @@ assert.ok(css.includes('.mihomo-rule-drop-target>td'));
 assert.ok(css.includes('.mihomo-rule-drag'));
 assert.ok(html.includes('mihomo-settings.js?v=142'));
 assert.ok(html.includes('mihomo-settings.css?v=146'));
-assert.ok(html.includes('i18n.js?v=129'));
+assert.ok(html.includes('i18n.js?v=130'));
 console.log('PASS: backend persisted disabled state, fixed MATCH, drag/drop and mobile pointer controls');

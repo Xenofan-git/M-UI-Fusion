@@ -2674,6 +2674,8 @@ m-ui 界面多语言核心（简体中文 / 繁體中文 / English / 日本語 /
   Object.assign(DICT.en,{'mihomo.tabProviderSources':'Subscriptions'});
   Object.assign(DICT['zh-CN'],{'mihomo.tabProviderSources':'订阅源'});
 
+  Object.assign(DICT['ru'],{'inbounds.trafficLimitHelp':'Вы можете установить лимит суммарного трафика входящего подключения (приём + передача). 0 — без ограничения. Если указать 100, лимит составит 100 ГБ'});
+  Object.assign(DICT['en'],{'inbounds.trafficLimitHelp':'Set the total inbound traffic limit (received + sent). 0 means unlimited. Enter 100 for a limit of 100 GB.'});
   Object.assign(DICT['ru'],{'inbounds.listenLoopback':'только это устройство','inbounds.listenAllIPv4':'все IPv4-интерфейсы','inbounds.listenAllIPv6':'все IPv6-интерфейсы','inbounds.listenManual':'Ввести вручную','inbounds.listenManualInput':'Ввести IP вручную'});
   Object.assign(DICT['en'],{'inbounds.listenLoopback':'this device only','inbounds.listenAllIPv4':'all IPv4 interfaces','inbounds.listenAllIPv6':'all IPv6 interfaces','inbounds.listenManual':'Enter manually','inbounds.listenManualInput':'Enter IP manually'});
   function muiGetLang() {

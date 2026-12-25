@@ -2,6 +2,8 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright-core');
 const html=fs.readFileSync('web/index.html','utf8');
 const markup=html.match(/<div class="field inbound-listen-field">[\s\S]*?<\/div><\/div>/)[0];
+const limitMarkup=html.match(/<div class="field"><label for="inbound-total-gb"[\s\S]*?<\/div>/)[0];
+assert(fs.readFileSync('web/i18n.js','utf8').includes('Вы можете установить лимит суммарного трафика входящего подключения (приём + передача). 0 — без ограничения. Если указать 100, лимит составит 100 ГБ'));
 const start=html.indexOf('    function configureInboundListenPicker()'),end=html.indexOf('    function openDrawer(id=null)',start);
 assert(start>=0&&end>start);
 const script=html.slice(start,end);
@@ -11,12 +13,17 @@ const styles=[...html.matchAll(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>|<link rel
  try{
  for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:900}});
-  await page.setContent('<html data-ui-theme="liquid"><head><style>'+styles+'</style></head><body><div id="drawer-backdrop" class="drawer-backdrop open"><aside class="drawer"><form id="inbound-form"><div class="form-grid">'+markup+'<div class="field"><label>Port</label><input name="port" value="43428"></div></div></form></aside></div></body></html>');
+  await page.setContent('<html data-ui-theme="liquid"><head><style>'+styles+'</style></head><body><div id="drawer-backdrop" class="drawer-backdrop open"><aside class="drawer"><form id="inbound-form"><div class="form-grid">'+markup+limitMarkup+'<div class="field"><label>Port</label><input name="port" value="43428"></div></div></form></aside></div></body></html>');
   await page.evaluate(script=>{
     window.$=id=>document.querySelector(id);window.app={};window.muiT=k=>k;window.pending=[];
     window.api=path=>{if(path!=='/api/tools/inbound-listen-addresses')throw Error('wrong endpoint');return new Promise(resolve=>pending.push(resolve));};
     window.eval(script);
   },script);
+  const help=page.locator('.inbound-limit-help'),tip=page.locator('#inbound-limit-tip');
+  for(const mode of ['light','dark','ultra-dark']){
+   await page.evaluate(mode=>{document.documentElement.dataset.theme=mode;document.documentElement.classList.toggle('dark',mode!=='light');document.body.classList.toggle('dark',mode!=='light');document.body.classList.toggle('ultra-dark',mode==='ultra-dark')},mode);
+   assert.equal(await tip.isVisible(),false);await help.hover();assert.equal(await tip.isVisible(),true);assert.match(await tip.innerText(),/0 means unlimited/);await page.mouse.move(0,0);assert.equal(await tip.isVisible(),false);await help.focus();assert.equal(await tip.isVisible(),true);await help.evaluate(e=>e.blur());
+  }
   const sel=page.locator('#inbound-listen-select'),input=page.locator('[name=listen]');
   const open=ip=>page.evaluate(ip=>{document.querySelector('[name=listen]').value=ip;configureInboundListenPicker();},ip);
   const reply=rows=>page.evaluate(rows=>pending.shift()({addresses:rows}),rows);
