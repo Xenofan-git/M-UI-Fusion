@@ -15,11 +15,17 @@ type inboundListenAddress struct {
 // Only actual local unicast addresses on running interfaces. Loopback and
 // wildcard options are presented separately in the UI; tailnet interfaces
 // are deliberately omitted. The user can still type any existing address.
+func isTailnetListenInterface(name string) bool {
+	name = strings.ToLower(name)
+	// R5C's independent Tailscale namespace also has an internal host veth.
+	return strings.HasPrefix(name, "tailscale") || strings.HasPrefix(name, "tsmts-")
+}
+
 func collectInboundListenAddresses(interfaces []net.Interface, addrs func(net.Interface) ([]net.Addr, error)) []inboundListenAddress {
 	out := []inboundListenAddress{}
 	seen := map[string]bool{}
 	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || strings.HasPrefix(strings.ToLower(iface.Name), "tailscale") {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || isTailnetListenInterface(iface.Name) {
 			continue
 		}
 		items, err := addrs(iface)

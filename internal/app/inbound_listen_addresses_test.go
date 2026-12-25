@@ -9,10 +9,10 @@ import (
 )
 
 func TestInboundListenAddressesFollowRouterAndExcludeTailscale(t *testing.T) {
-	ifaces := []net.Interface{{Name: "eth0", Flags: net.FlagUp}, {Name: "wlan0", Flags: net.FlagUp}, {Name: "tailscale0", Flags: net.FlagUp}, {Name: "lo", Flags: net.FlagUp | net.FlagLoopback}, {Name: "eth1"}}
+	ifaces := []net.Interface{{Name: "eth0", Flags: net.FlagUp}, {Name: "wlan0", Flags: net.FlagUp}, {Name: "tailscale0", Flags: net.FlagUp}, {Name: "tsmts-host", Flags: net.FlagUp}, {Name: "lo", Flags: net.FlagUp | net.FlagLoopback}, {Name: "eth1"}}
 	current := "192.168.10.148/24"
 	source := func(iface net.Interface) ([]net.Addr, error) {
-		m := map[string][]string{"eth0": {current, "fe80::1/64"}, "wlan0": {"192.168.77.1/24"}, "tailscale0": {"100.74.160.70/32"}, "lo": {"127.0.0.1/8"}, "eth1": {"192.168.2.248/24"}}
+		m := map[string][]string{"eth0": {current, "fe80::1/64"}, "wlan0": {"192.168.77.1/24"}, "tailscale0": {"100.74.160.70/32"}, "tsmts-host": {"172.31.253.1/30"}, "lo": {"127.0.0.1/8"}, "eth1": {"192.168.2.248/24"}}
 		out := []net.Addr{}
 		for _, s := range m[iface.Name] {
 			ip, n, e := net.ParseCIDR(s)

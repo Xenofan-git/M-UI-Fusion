@@ -1539,7 +1539,7 @@
         select.replaceChildren();
         fixed.forEach(([ip,key])=>option(ip,ip+' — '+muiT(key)));
         for(const row of Array.isArray(addresses)?addresses:[]){
-          if(!row||typeof row.address!=='string'||typeof row.interface!=='string'||/^tailscale/i.test(row.interface)||!row.address||row.address==='__manual__')continue;
+          if(!row||typeof row.address!=='string'||typeof row.interface!=='string'||/^(tailscale|tsmts-)/i.test(row.interface)||!row.address||row.address==='__manual__')continue;
           option(row.address,row.address+' — '+row.interface);
         }
         option('0.0.0.0','0.0.0.0 — '+muiT('inbounds.listenAllIPv4'));

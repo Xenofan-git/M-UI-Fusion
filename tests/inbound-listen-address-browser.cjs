@@ -21,9 +21,9 @@ const styles=[...html.matchAll(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>|<link rel
   const open=ip=>page.evaluate(ip=>{document.querySelector('[name=listen]').value=ip;configureInboundListenPicker();},ip);
   const reply=rows=>page.evaluate(rows=>pending.shift()({addresses:rows}),rows);
   await open('0.0.0.0');assert.equal(await sel.inputValue(),'0.0.0.0');assert.equal(await input.isVisible(),false);
-  await reply([{address:'192.168.10.148',interface:'eth0'},{address:'192.168.77.1',interface:'wlan0'},{address:'100.74.160.70',interface:'tailscale0'}]);
+  await reply([{address:'192.168.10.148',interface:'eth0'},{address:'192.168.77.1',interface:'wlan0'},{address:'100.74.160.70',interface:'tailscale0'},{address:'172.31.253.1',interface:'tsmts-host'}]);
   await page.waitForFunction(()=>Array.from(document.querySelector('#inbound-listen-select').options).some(o=>o.value==='192.168.10.148'));
-  assert.equal(await sel.locator('option[value="100.74.160.70"]').count(),0);
+  assert.equal(await sel.locator('option[value="100.74.160.70"]').count(),0);assert.equal(await sel.locator('option[value="172.31.253.1"]').count(),0);
   assert.match(await sel.locator('option[value="192.168.10.148"]').innerText(),/eth0/);
   await sel.selectOption('192.168.10.148');assert.equal(await input.inputValue(),'192.168.10.148');
   await sel.selectOption('__manual__');assert.equal(await input.isVisible(),true);await input.fill('192.168.99.7');
