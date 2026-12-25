@@ -620,9 +620,13 @@ html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbou
   cursor: not-allowed !important;
 }
 html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound :is(svg,.sf-symbol) {
-  color: inherit !important;
-  -webkit-text-fill-color: currentColor !important;
+  color: var(--skin-accentFg, #ffffff) !important;
+  -webkit-text-fill-color: var(--skin-accentFg, #ffffff) !important;
   stroke: currentColor !important;
+}
+html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound:disabled :is(svg,.sf-symbol) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
 }
 html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound::before,
 html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbound::after {
