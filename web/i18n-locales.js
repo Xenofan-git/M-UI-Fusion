@@ -3,6 +3,7 @@
   'use strict';
   window.MUI_LOCALES = {
     "zh-TW": {
+      "mh.laluneTunNote": "需要選用的 LaLune Linux TUN 輔助服務。介面與路由標記固定；建議使用容錯移轉群組。",
       "common.save": "儲存",
       "common.cancel": "取消",
       "common.import": "匯入",
@@ -958,6 +959,7 @@
       "cs.busyPulling": "當前正在拉取，完成後再清除快取",
     },
     "tr": {
+      "mh.laluneTunNote": "İsteğe bağlı LaLune Linux TUN yardımcı hizmeti gereklidir. Arayüz ve yönlendirme işareti sabittir; bir yedek grup kullanın.",
       "common.save": "Kaydet Save Save",
       "common.cancel": "Cancel Cancel İptal",
       "common.import": "İthalat",
@@ -2869,6 +2871,7 @@
       "mihomo.snellObfsHost": "Хост обфускации",
     },
     "fa": {
+      "mh.laluneTunNote": "به سرویس کمکی اختیاری LaLune Linux TUN نیاز دارد. رابط و علامت مسیریابی ثابت هستند؛ از یک گروه پشتیبان استفاده کنید.",
       "common.save": "ذخیره سازی Save",
       "common.cancel": "لغو",
       "common.import": "واردات",
@@ -3824,6 +3827,7 @@
       "mihomo.snellObfsHost": "میزبان مبهم‌سازی",
     },
     "vi": {
+      "mh.laluneTunNote": "Cần dịch vụ hỗ trợ LaLune Linux TUN tùy chọn. Giao diện và dấu định tuyến cố định; hãy dùng nhóm dự phòng.",
       "common.save": "Lưu",
       "common.cancel": "Thôi",
       "common.import": "Nhập",
@@ -4779,6 +4783,7 @@
       "mihomo.snellObfsHost": "Máy chủ làm rối",
     },
     "es": {
+      "mh.laluneTunNote": "Requiere el servicio auxiliar opcional LaLune Linux TUN. La interfaz y la marca de enrutamiento son fijas; use un grupo de respaldo.",
       "common.save": "Guardar",
       "common.cancel": "Cancelar",
       "common.import": "Importación",
@@ -5734,6 +5739,7 @@
       "mihomo.snellObfsHost": "Host de ofuscación",
     },
     "ja": {
+      "mh.laluneTunNote": "オプションの LaLune Linux TUN 補助サービスが必要です。インターフェースとルーティングマークは固定です。フォールバックグループをご使用ください。",
       "common.save": "保存",
       "common.cancel": "キャンセル",
       "common.import": "インポート",
@@ -6689,6 +6695,7 @@
       "cs.busyPulling": "プルが実行中です - 完了したらキャッシュをクリアします"
     },
     "uk": {
+      "mh.laluneTunNote": "Потрібна додаткова служба LaLune Linux TUN. Інтерфейс і мітка маршрутизації фіксовані; використовуйте групу з резервом.",
       "common.save": "зберегти",
       "common.cancel": "Скасувати",
       "common.import": "Імпорт",
@@ -7644,6 +7651,7 @@
       "cs.busyPulling": "Виконується витяг — очистіть кеш після завершення"
     },
     "pt-BR": {
+      "mh.laluneTunNote": "Requer o serviço auxiliar opcional LaLune Linux TUN. A interface e a marca de roteamento são fixas; use um grupo de contingência.",
       "common.save": "Salvar",
       "common.cancel": "Cancelar",
       "common.import": "Importar",
