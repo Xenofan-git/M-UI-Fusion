@@ -1,0 +1,22 @@
+name: Operation error button contrast
+on:
+  push:
+    branches: [fix/modal-button-contrast-20261226]
+  pull_request:
+    paths:
+      - 'web/action-button-feedback.css'
+      - 'web/index.html'
+      - 'web/mihomo-settings.js'
+      - 'tests/mihomo-error-close-contrast-browser.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock playwright-core
+      - name: Verify error dialog across themes and legacy browser styles
+        run: MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/mihomo-error-close-contrast-browser.cjs

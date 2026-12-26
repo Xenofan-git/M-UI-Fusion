@@ -651,3 +651,53 @@ html[data-ui-theme] body #view-inbounds .inbounds-actions #add-inbound#add-inbou
 #inbound-form .inbound-limit-help:hover + .inbound-limit-tip,#inbound-form .inbound-limit-help:focus + .inbound-limit-tip{display:block}
 
 @media (max-width:680px){#inbound-form .inbound-limit-tip{max-width:100%}}
+
+/* The generic primary-action :is() selector above inherits the specificity
+   of its two-ID Mihomo Save branch, even for buttons in this error dialog.
+   Override it last with a scoped, solid paint: old Chromium cannot compute
+   the color-mix gradient, leaving a white label on a transparent background. */
+html body #mihomo-operation-status#mihomo-operation-status.modal-backdrop[data-phase="error"]
+  .modal-footer.mui-mihomo-status-actions button.mui-status-error-close:not(:disabled) {
+  --lb-fill: #076b55 !important;
+  --lb-text: #ffffff !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: #076b55 !important;
+  background-color: #076b55 !important;
+  background-image: none !important;
+  border: 1px solid #075a46 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  opacity: 1 !important;
+  filter: none !important;
+  text-shadow: none !important;
+  box-shadow: 0 2px 8px rgba(0,75,55,.22) !important;
+}
+html body #mihomo-operation-status#mihomo-operation-status.modal-backdrop[data-phase="error"]
+  .modal-footer.mui-mihomo-status-actions button.mui-status-error-close:hover:not(:disabled),
+html body #mihomo-operation-status#mihomo-operation-status.modal-backdrop[data-phase="error"]
+  .modal-footer.mui-mihomo-status-actions button.mui-status-error-close:active:not(:disabled),
+html body #mihomo-operation-status#mihomo-operation-status.modal-backdrop[data-phase="error"]
+  .modal-footer.mui-mihomo-status-actions button.mui-status-error-close:focus:not(:disabled) {
+  --lb-fill: #087f64 !important;
+  background: #087f64 !important;
+  background-color: #087f64 !important;
+  background-image: none !important;
+  border-color: #076b55 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+html body #mihomo-operation-status#mihomo-operation-status.modal-backdrop[data-phase="error"]
+  .modal-footer.mui-mihomo-status-actions button.mui-status-error-close:focus {
+  outline: 2px solid #08745a !important;
+  outline-offset: 3px !important;
+}
+html body #mihomo-operation-status#mihomo-operation-status.modal-backdrop[data-phase="error"]
+  .modal-footer.mui-mihomo-status-actions button.mui-status-error-close::before,
+html body #mihomo-operation-status#mihomo-operation-status.modal-backdrop[data-phase="error"]
+  .modal-footer.mui-mihomo-status-actions button.mui-status-error-close::after {
+  content: none !important;
+  opacity: 0 !important;
+}
