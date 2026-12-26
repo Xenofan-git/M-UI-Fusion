@@ -16,7 +16,7 @@ import (
 const defaultMihomoTestURL = "https://www.gstatic.com/generate_204"
 
 var (
-	mihomoProxyTypes = []string{"direct", "ss", "snell", "socks5", "http", "vmess", "vless", "trojan", "hysteria2", "tuic", "wireguard", "openvpn"}
+	mihomoProxyTypes = []string{"direct", "lalune-tun", "ss", "snell", "socks5", "http", "vmess", "vless", "trojan", "hysteria2", "tuic", "wireguard", "openvpn"}
 	mihomoGroupTypes = []string{"select", "url-test", "fallback", "load-balance"}
 	mihomoRuleTypes  = []string{
 		"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD", "DOMAIN-REGEX", "GEOSITE",
@@ -686,6 +686,18 @@ func normalizeMihomoOutbounds(input []MihomoOutbound) ([]MihomoOutbound, error) 
 }
 
 func validateMihomoProxy(item MihomoOutbound) error {
+	// The optional LaLune interface is a managed direct egress, not
+	// a plain DIRECT alias. Its binding and mark must never be weakened
+	// by the form or a native YAML override.
+	if item.Type == "lalune-tun" {
+		if item.Native != nil || item.Server != "" || item.Port != 0 || item.DialerProxy != "" ||
+			(item.InterfaceName != "" && item.InterfaceName != "lalune-tun0") ||
+			(item.RoutingMark != 0 && item.RoutingMark != 20551) ||
+			(item.IPVersion != "" && item.IPVersion != "ipv4") {
+			return fmt.Errorf("LaLune-TUN requires the fixed IPv4 interface and routing mark")
+		}
+		return nil
+	}
 	nativeTypes := []string{"ssr", "snell", "hysteria", "wireguard", "shadowquic", "gost-relay", "direct", "dns", "reject", "rematch", "ssh", "mieru", "anytls", "sudoku", "masque", "trusttunnel", "openvpn", "tailscale", "zerotier"}
 	if !containsString(mihomoProxyTypes, item.Type) && !(item.Native != nil && containsString(nativeTypes, item.Type)) {
 		return fmt.Errorf("不支持代理类型 %q", item.Type)
@@ -1251,6 +1263,10 @@ func mihomoOutboundConfig(items []MihomoOutbound) (proxies, groups []map[string]
 }
 
 func mihomoProxyConfig(item MihomoOutbound) map[string]any {
+	if item.Type == "lalune-tun" {
+		return map[string]any{"name": item.Name, "type": "direct", "udp": true,
+			"ip-version": "ipv4", "interface-name": "lalune-tun0", "routing-mark": 20551}
+	}
 	if item.Native != nil {
 		return item.Native
 	}
