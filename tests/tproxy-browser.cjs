@@ -32,9 +32,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert.equal(await page.locator('#tproxy-nav-label').textContent(),'Настройки TProxy');
  assert.equal(await page.locator('#tproxy-outbound-label').textContent(),'Выходящий сетевой интерфейс');
  assert.equal(await page.locator('#tproxy-outbound').inputValue(),'');
- assert.deepEqual(await page.locator('#tproxy-outbound option').allTextContents(),['Общие правила','Beeline','MTS','Auto','subscription-server-001','subscription-server-002']);
+ assert.deepEqual(await page.locator('#tproxy-outbound option').allTextContents(),['Правила маршрутизации','Beeline','MTS','Auto','subscription-server-001','subscription-server-002']);
  await page.evaluate(()=>{window.lang="en";window.dispatchEvent(new Event("mui-langchange"));});
  assert.equal(await page.locator('#tproxy-outbound-label').textContent(),'Outgoing network interface');
+ assert.equal(await page.locator('#tproxy-outbound option').first().textContent(),'Routing rules');
  await page.evaluate(()=>{window.lang="ru";window.dispatchEvent(new Event("mui-langchange"));});
 
  await page.locator('#tproxy-scope').selectOption('selected');

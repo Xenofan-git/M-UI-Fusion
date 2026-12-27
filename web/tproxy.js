@@ -13,7 +13,7 @@
       "onearm-label":["Один кабель LAN/WAN","Single-cable LAN/WAN"],
       "onearm-help":["Явно разрешает локальную сеть и модем на одном интерфейсе. Клиенты должны использовать IP M-UI как шлюз.","Explicitly allows clients and uplink on the same interface. Clients must use the M-UI host as their gateway."],
       "outbound-label":["Выходящий сетевой интерфейс","Outgoing network interface"],
-      "outbound-help":["VPN или балансировщик для клиентов, независимо от других входов. Общие правила сохраняют прежнее поведение.","VPN or policy group for clients only, independent of other inbounds. Global rules preserve legacy behavior."],
+      "outbound-help":["VPN или балансировщик для клиентов, независимо от других входов. Выберите «Правила маршрутизации», чтобы использовать настроенные правила.","VPN or policy group for clients only, independent of other inbounds. Choose “Routing rules” to use the configured routing rules."],
       "iface-label":["Входящий сетевой интерфейс","Incoming network interface"],
       "iface-help":["Интерфейс, через который поступает трафик клиентов: Ethernet (LAN/WAN) или Wi-Fi. Если точка доступа подключена к Ethernet, выберите Ethernet-порт. Системный трафик не перехватывается.","The interface receiving client traffic: Ethernet (LAN/WAN) or Wi-Fi. If the access point is connected by Ethernet, select the Ethernet port. Host traffic is not intercepted."],
       "port-label":["Порт TProxy","TProxy port"],
@@ -92,13 +92,13 @@
     const mappings=view?.config?.wanOptions||[];
     const option=mappings.find(o=>o.outbound===el("outbound").value);
     const text=el("individual-mode");
-    if(!mappings.length){text.textContent=tr("Индивидуальный маршрут имеет приоритет над общими правилами для выбранного клиента.","An individual route takes priority over global rules for the selected client.");return;}
+    if(!mappings.length){text.textContent=tr("Индивидуальный маршрут имеет приоритет над правилами маршрутизации для выбранного клиента.","An individual route takes priority over routing rules for the selected client.");return;}
     const local=mappings.filter(o=>o.mode==="manual"&&o.localClientRoutes).map(o=>o.interface).join(", ");
     if(option?.mode==="manual"&&!option.localClientRoutes){
       text.textContent=tr("На выбранном интерфейсе индивидуальный маршрут M-UI не применяется: трафик следует правилам внешнего шлюза. Настройка сохраняется.","Individual M-UI routes do not apply on this interface: traffic follows the external gateway policy. Settings are retained.");
     }else if(option?.mode==="auto-primary"){
       text.textContent=local?tr("Индивидуальные маршруты действуют на "+local+". При переключении на внешний шлюз используются его правила, а при возврате индивидуальные маршруты восстанавливаются.","Individual routes apply on "+local+". On failover to an external gateway its own rules apply; individual routes resume on return."):tr("Индивидуальные маршруты сохранены, но ни один WAN не разрешает локальную маршрутизацию клиентов.","Routes are retained, but no WAN permits local client routing.");
-    }else{text.textContent=tr("Индивидуальный маршрут имеет приоритет над общими правилами на этом интерфейсе.","An individual route takes priority over global rules on this interface.");}
+    }else{text.textContent=tr("Индивидуальный маршрут имеет приоритет над правилами маршрутизации на этом интерфейсе.","An individual route takes priority over routing rules on this interface.");}
   }
   // A grouped native select is skipped by the shared SwiftUI picker;
   // legacy Chromium then renders its OS popup with mismatched theme colors.
@@ -181,7 +181,7 @@
       const addGroup=(label,values)=>{
         if(!values.length)return;
         const group=document.createElement("optgroup");group.label=label;
-        for(const value of values){const o=document.createElement("option");o.value=value;o.textContent=value===currentWAN?tr("Текущий интерфейс / общие правила","Current interface / global rules"):value;group.append(o);}
+        for(const value of values){const o=document.createElement("option");o.value=value;o.textContent=value===currentWAN?tr("Текущий интерфейс / правила маршрутизации","Current interface / routing rules"):value;group.append(o);}
         target.append(group);
       };
       const available=view?.clientOutbounds||[];
@@ -232,11 +232,11 @@
       // A pre-mapping installation remains usable but cannot expose a long
       // subscription node list in the single-cable gateway selector.
       if(saved){add(saved,tr("Сохранённый выход: ","Saved outbound: ")+saved);selected=saved;}
-      else {add("",tr("Общие правила (WAN не настроен)","Global rules (WAN not configured)"));selected="";}
+      else {add("",tr("Правила маршрутизации (WAN не настроен)","Routing rules (WAN not configured)"));selected="";}
     }else{
       el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
-      el("outbound-help").textContent=tr("VPN или балансировщик для клиентов, независимо от других входов. Общие правила сохраняют прежнее поведение.","VPN or policy group for clients only, independent of other inbounds. Global rules preserve legacy behavior.");
-      add("",tr("Общие правила","Global rules"));
+      el("outbound-help").textContent=tr("VPN или балансировщик для клиентов, независимо от других входов. Выберите «Правила маршрутизации», чтобы использовать настроенные правила.","VPN or policy group for clients only, independent of other inbounds. Choose “Routing rules” to use the configured routing rules.");
+      add("",tr("Правила маршрутизации","Routing rules"));
       for(const name of view?.outbounds||[])add(name,name);
       if(selected && !(view?.outbounds||[]).includes(selected))add(selected,selected+" ("+tr("недоступен","unavailable")+")");
     }
