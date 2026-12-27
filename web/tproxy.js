@@ -12,7 +12,7 @@
       title:["Прозрачный прокси","Transparent proxy"],
       "onearm-label":["Один кабель LAN/WAN","Single-cable LAN/WAN"],
       "onearm-help":["Явно разрешает локальную сеть и модем на одном интерфейсе. Клиенты должны использовать IP M-UI как шлюз.","Explicitly allows clients and uplink on the same interface. Clients must use the M-UI host as their gateway."],
-      "outbound-label":["Выход TProxy","TProxy outbound"],
+      "outbound-label":["Выходящий сетевой интерфейс","Outgoing network interface"],
       "outbound-help":["VPN или балансировщик для клиентов, независимо от других входов. Общие правила сохраняют прежнее поведение.","VPN or policy group for clients only, independent of other inbounds. Global rules preserve legacy behavior."],
       "iface-label":["Входящий сетевой интерфейс","Incoming network interface"],
       "iface-help":["Интерфейс, через который поступает трафик клиентов: Ethernet (LAN/WAN) или Wi-Fi. Если точка доступа подключена к Ethernet, выберите Ethernet-порт. Системный трафик не перехватывается.","The interface receiving client traffic: Ethernet (LAN/WAN) or Wi-Fi. If the access point is connected by Ethernet, select the Ethernet port. Host traffic is not intercepted."],
@@ -234,7 +234,7 @@
       if(saved){add(saved,tr("Сохранённый выход: ","Saved outbound: ")+saved);selected=saved;}
       else {add("",tr("Общие правила (WAN не настроен)","Global rules (WAN not configured)"));selected="";}
     }else{
-      el("outbound-label").textContent=tr("Выход TProxy","TProxy outbound");
+      el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
       el("outbound-help").textContent=tr("VPN или балансировщик для клиентов, независимо от других входов. Общие правила сохраняют прежнее поведение.","VPN or policy group for clients only, independent of other inbounds. Global rules preserve legacy behavior.");
       add("",tr("Общие правила","Global rules"));
       for(const name of view?.outbounds||[])add(name,name);
