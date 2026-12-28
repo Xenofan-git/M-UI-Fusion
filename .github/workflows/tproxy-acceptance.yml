@@ -29,6 +29,7 @@ jobs:
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/balancer-priority-browser.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/tproxy-browser.cjs
           MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/tproxy-current-wan-browser.cjs
+          MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/panel-update-channel-browser.cjs
       - name: Real isolated Mihomo TProxy acceptance (separate LAN and one-arm LAN/WAN)
         run: |
           sudo apt-get update -qq

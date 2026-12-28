@@ -10,7 +10,7 @@ assert(markup.includes('Исключить отфильтрованные сер
 assert(markup.includes('id="mihomo-hidden-filtered-count"'));
 assert(markup.includes('static/mihomo-settings.js?v=144'));
 assert(markup.includes('static/mihomo-settings.css?v=146'));
-assert(markup.includes('static/i18n.js?v=131'));
+assert(markup.includes('static/i18n.js?v=132'));
 assert(go.includes('mihomo-settings.js?v=144'));
 assert(css.includes('.mihomo-outbound-filter-toggle'));
 assert(css.includes('accent-color:var(--skin-accent,#009B77)'));
