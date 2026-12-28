@@ -21,7 +21,7 @@
     return element;
   };
 
-  const show = ({title, message, input, confirmText, cancelText, danger, singleButton = false, success = false}) => new Promise(resolve => {
+  const show = ({title, message, input, confirmText, cancelText, danger, singleButton = false, success = false, error = false, autoCloseMs = 0}) => new Promise(resolve => {
     const job = () => {
       const backdrop = document.createElement('div');
       backdrop.className = 'modal-backdrop mui-dialog open';
@@ -41,11 +41,11 @@
       const text = document.createElement('p');
       text.className = 'mui-dialog-message';
       text.textContent = message;
-      if (success) {
+      if (success || error) {
         const icon = document.createElement('span');
-        icon.className = 'mui-dialog-status-icon';
+        icon.className = 'mui-dialog-status-icon' + (error ? ' mui-dialog-status-error' : '');
         icon.setAttribute('aria-hidden', 'true');
-        icon.textContent = '✓';
+        icon.textContent = error ? '!' : '✓';
         content.appendChild(icon);
       }
       text.id = header.id + '-message';
@@ -84,7 +84,11 @@
       backdrop.appendChild(panel);
 
       const previousFocus = document.activeElement;
+      let timer = null, finished = false;
       const finish = value => {
+        if (finished) return;
+        finished = true;
+        if (timer !== null) clearTimeout(timer);
         document.removeEventListener('keydown', onKey, true);
         backdrop.remove();
         active = null;
@@ -112,7 +116,9 @@
       document.addEventListener('keydown', onKey, true);
       document.body.appendChild(backdrop);
       active = backdrop;
+      if (singleButton && autoCloseMs > 0) timer = setTimeout(dismiss, autoCloseMs);
       requestAnimationFrame(() => {
+        if (finished) return;
         if (field) { field.focus(); field.select?.(); }
         else (danger && !singleButton ? cancel : ok).focus();
       });
@@ -135,6 +141,8 @@
     confirmText: options.confirmText || muiT('common.close'),
     singleButton: true,
     success: !!options.success,
+    error: !!options.error,
+    autoCloseMs: options.autoCloseMs,
   });
 
   window.muiChoose = (message, groups, value, options = {}) => show({

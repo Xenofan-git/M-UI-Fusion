@@ -3,6 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 (async()=>{
  const html=fs.readFileSync('web/index.html','utf8');
  const styles=[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>|<link\b[^>]*rel="stylesheet"[^>]*href="static\/([^"?]+)[^"]*"[^>]*>/gi)].map(m=>'<style>'+(m[1]!==undefined?m[1]:fs.readFileSync('web/'+m[2],'utf8'))+'</style>').join('');
+ const geoSource=html.slice(html.indexOf('    async function updateGeofiles(){'),html.indexOf('    async function restoreBackup('));
  const basics=html.slice(html.indexOf('<form id="mihomo-basics-form"'),html.indexOf('</form>',html.indexOf('<form id="mihomo-basics-form"'))+7);
  const version=html.slice(html.indexOf('id="version-modal"'),html.indexOf('id="backup-modal"'));
  assert(!version.includes('id="update-geofiles"'));
@@ -26,9 +27,66 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   await select.selectOption('Foreign');await page.locator('#mui-dialog-confirm').click();assert.equal(await page.evaluate(()=>window.result),'Foreign');
   await page.evaluate(()=>{window.result=undefined;window.muiChoose('Канал',[{options:[{value:'DIRECT',text:'Direct'}]}],'DIRECT').then(x=>window.result=x);});
   await page.locator('.mui-dialog select').waitFor();await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>window.result),null);
+  // Drive the actual click handler with controlled server responses.
+  await page.addScriptTag({content:geoSource});
+  await page.evaluate(()=>{
+    window.$=s=>document.querySelector(s);
+    window.refresh=async()=>{};
+    window.MUIMihomoSettings={isDirty:()=>false,refreshOutbounds:()=>{}};
+    window.geoCalls=[];
+    window.api=async(path,opts)=>{
+      const request=JSON.parse(opts.body);window.geoCalls.push(request);
+      if(request.action==='prepare')return await new Promise(resolve=>window.geoPrepare=resolve);
+      if(request.action==='apply')return await new Promise((resolve,reject)=>{window.geoApply=resolve;window.geoFail=reject;});
+      return {};
+    };
+    document.querySelector('#update-geofiles').onclick=window.updateGeofiles;
+  });
+  const geoButton=page.locator('#update-geofiles'),spinner=page.locator('#geo-update-spinner');
+  assert(!await spinner.isVisible());
+  await geoButton.click();
+  assert(await geoButton.isDisabled()&&await spinner.isVisible());
+  assert.equal(await geoButton.getAttribute('aria-busy'),'true');
+  const circle=await spinner.locator('.geo-update-ring').boundingBox(),btn=await geoButton.boundingBox();
+  assert(circle.x>=btn.x+btn.width-1 || circle.y>=btn.y+btn.height-1);
+  assert.equal(await spinner.locator('.geo-update-ring').evaluate(e=>getComputedStyle(e).animationName),'mui-mihomo-status-spin');
+  await page.evaluate(()=>window.geoPrepare({id:'fixture',missing:[]}));
+  await page.waitForFunction(()=>typeof window.geoApply==='function');
+  assert(await spinner.isVisible());
+  await page.evaluate(()=>window.geoApply({}));
+  const result=page.locator('.mui-dialog-alert');
+  await result.waitFor();
+  assert(!await spinner.isVisible()&&!await geoButton.isDisabled());
+  assert.equal(await result.locator('.mui-dialog-status-icon').textContent(),'✓');
+  assert(await result.locator('.mui-dialog-message').textContent()==='geoUpdate.success');
+  const resultBounds=await result.boundingBox();
+  assert(Math.abs(resultBounds.x+resultBounds.width/2-width/2)<8);
+  await page.locator('#mui-dialog-confirm').click();
+  await result.waitFor({state:'detached'});
+  await geoButton.click();
+  await page.evaluate(()=>window.geoPrepare({id:'fixture',missing:[{rule:'GEOSITE,lost',target:'Foreign',categories:[{kind:'GEOSITE',name:'lost'}]}]}));
+  await page.locator('#mui-dialog-cancel').waitFor();
+  assert(!await spinner.isVisible()&&await geoButton.isDisabled());
+  await page.locator('#mui-dialog-cancel').click();
+  await page.waitForFunction(()=>!document.querySelector('#update-geofiles').disabled);
+  assert(!await result.isVisible());
+  assert.equal(await page.evaluate(()=>window.geoCalls.at(-1).action),'cancel');
+  // Error and timed close on one layout, manual close on remaining layouts.
+  await geoButton.click();
+  await page.evaluate(()=>{window.geoApply=undefined;window.geoPrepare({id:'fixture',missing:[]});});
+  await page.waitForFunction(()=>typeof window.geoApply==='function');
+  await page.evaluate(()=>window.geoFail(Error('fixture failure')));
+  await result.waitFor();
+  assert.equal(await result.locator('.mui-dialog-status-icon').textContent(),'!');
+  assert((await result.locator('.mui-dialog-message').textContent()).includes('fixture failure'));
+  assert(!await spinner.isVisible()&&!await geoButton.isDisabled());
+  if(theme==='liquid'&&mode==='light'&&width===390){
+    const since=Date.now();await result.waitFor({state:'detached',timeout:6500});
+    assert(Date.now()-since>=4200);
+  }else await page.locator('#mui-dialog-confirm').click();
   await page.close();
  }
  }finally{await browser.close();}
- console.log('PASS: update channel modal, group ordering, default, cancellation and Geo files section in 18 layouts');
+ console.log('PASS: update channel modal, group ordering, default, cancellation and Geo progress, success/error, cancellation and auto-close in 18 layouts');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

@@ -724,6 +724,7 @@
     .mui-dialog-alert .mui-dialog-content { display: grid; justify-items: center; gap: 14px; padding: 26px 24px 24px; text-align: center; }
     .mui-dialog-alert .mui-dialog-message { max-width: 100%; line-height: 1.75; }
     .mui-dialog-alert .mui-dialog-status-icon { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--teal); border-radius: 50%; color: var(--teal); font-size: 28px; font-weight: 600; }
+    .mui-dialog-alert .mui-dialog-status-error { color: var(--red); border-color: var(--red); }
     .mui-dialog-alert .modal-footer { justify-content: center; }
     .mui-dialog-alert .modal-footer button { min-width: 112px; }
     .overview-action:hover { color: var(--teal); background: var(--surface-2); }
@@ -1112,7 +1113,7 @@
                     </div></details>
                     <details class="basics-section" id="basics-geofiles"><summary data-i18n="mihomo.geofiles">Geo-файлы</summary><div class="basics-section-body">
                       <div class="basics-row"><div><label data-i18n="mihomo.geofilesSource">Источник Geo-файлов</label><p data-i18n="mihomo.geofilesFallback">Резервная загрузка через jsDelivr из того же репозитория.</p></div><div class="basics-control"><a href="https://github.com/MetaCubeX/meta-rules-dat/releases/tag/latest" target="_blank" rel="noopener noreferrer">MetaCubeX/meta-rules-dat</a></div></div>
-                      <div class="basics-row"><div><label data-i18n="mihomo.geofilesUpdate">Обновление Geo-файлов</label><p>GeoIP.dat, GeoSite.dat, geoip.metadb</p></div><div class="basics-control"><button type="button" class="outline-btn" id="update-geofiles" data-i18n="mihomo.geofilesButton">Обновить Geo-файлы</button></div></div>
+                      <div class="basics-row"><div><label data-i18n="mihomo.geofilesUpdate">Обновление Geo-файлов</label><p>GeoIP.dat, GeoSite.dat, geoip.metadb</p></div><div class="basics-control geo-update-control"><button type="button" class="outline-btn" id="update-geofiles" aria-busy="false" data-i18n="mihomo.geofilesButton">Обновить Geo-файлы</button><span id="geo-update-spinner" class="geo-update-spinner" role="status" aria-live="polite" hidden><span class="geo-update-ring" aria-hidden="true"></span><span class="geo-update-sr" data-i18n="geoUpdate.checking">Загрузка и предварительная проверка Geo-файлов…</span></span></div></div>
                     </div></details>
                     <details class="basics-section"><summary data-i18n="mihomo.basic.sniffer">Sniffer · определение доменов</summary><div class="basics-section-body">
                       <div class="basics-row"><div><label for="basics-sniffer-enabled" data-i18n="mihomo.basic.sniffer-enabled">Включить Sniffer</label><p>Распознавать домены из HTTP Host, TLS SNI и QUIC, даже когда SOCKS5 передаёт только IP-адрес.</p></div><div class="basics-control switch-control"><label class="switch"><input id="basics-sniffer-enabled" name="snifferEnabled" data-sniffer-field="enabled" type="checkbox"><span></span></label></div></div>
@@ -1732,29 +1733,38 @@
     async function openVersionModal(){openModal('version-modal');const list=$('#release-list');list.innerHTML=`<div class="loading-line">${muiT('modal.fetchingReleases')}</div>`;try{const releases=await api('/api/core/releases');const current=app.state?.coreVersion||'';list.innerHTML=releases.length?releases.map(release=>`<label class="release-row"><span class="release-meta"><span class="tiny-tag ${release.prerelease?'purple':''}">${esc(release.tag)}</span><small>${esc(release.asset||muiT('modal.noBuildForPlatform'))}</small></span><input class="release-install" type="radio" name="core-release" value="${esc(release.tag)}" ${current.includes(release.tag)?'checked':''} ${release.available?'':'disabled'}></label>`).join(''):`<div class="loading-line">${muiT('modal.noReleases')}</div>`;$$('input[name="core-release"]',list).forEach(input=>input.onchange=()=>installCoreVersion(input));}catch(error){list.innerHTML=`<div class="loading-line">${esc(error.message)}</div>`;}}
     async function installCoreVersion(input){if(!await muiConfirm(muiT('msg.confirmSwitchCore',{tag:input.value}))){input.checked=false;return;}$$('input[name="core-release"]').forEach(item=>item.disabled=true);toast(muiT('msg.downloadingCore',{tag:input.value}));try{const response=await api('/api/core/install',{method:'POST',body:JSON.stringify({tag:input.value})});toast(response.message||muiT('msg.coreSwitched'));await refresh();closeModal($('#version-modal'));}catch(error){toast(error.message,true);await openVersionModal();}}
     async function updateGeofiles(){
-      const button=$('#update-geofiles');if(button.disabled)return;
-      if(window.MUIMihomoSettings?.isDirty?.()){toast(muiT('geoUpdate.unsaved'),true);return;}
-      button.disabled=true;let preview;
+      const button=$('#update-geofiles'),spinner=$('#geo-update-spinner');
+      if(button.disabled)return;
+      const notify=(success,message)=>muiAlert(message,{title:muiT('mihomo.geofiles'),success,error:!success,autoCloseMs:5000});
+      if(window.MUIMihomoSettings?.isDirty?.()){await notify(false,muiT('geoUpdate.unsaved'));return;}
+      const busy=value=>{spinner.hidden=!value;button.setAttribute('aria-busy',String(value));};
+      button.disabled=true;busy(true);let preview,result;
       const submit=(action,extra={})=>api('/api/geofiles/update',{method:'POST',headers:{'X-MUI-Geo-Update':'1'},body:JSON.stringify({action,...extra})});
       try{
-        toast(muiT('geoUpdate.checking'));
         preview=await submit('prepare');
         const missing=Array.isArray(preview.missing)?preview.missing:[];
-        if(window.MUIMihomoSettings?.isDirty?.()){await submit('cancel',{id:preview.id});preview=null;toast(muiT('geoUpdate.unsaved'),true);return;}
+        if(window.MUIMihomoSettings?.isDirty?.()){
+          await submit('cancel',{id:preview.id});preview=null;
+          result={success:false,message:muiT('geoUpdate.unsaved')};return;
+        }
         if(missing.length){
           const pairs=missing.map(item=>item.categories.map(c=>c.kind+': '+c.name).join(', ')+' — '+item.rule+(item.target?' → '+item.target:''));
           const message=muiT('geoUpdate.warning')+'\n\n'+pairs.join('\n')+'\n\n'+muiT('geoUpdate.continue');
-          if(!await muiConfirm(message,{title:muiT('mihomo.geofiles'),confirmText:muiT('mihomo.geofilesButton'),cancelText:muiT('common.cancel'),danger:true})){
-            await submit('cancel',{id:preview.id});preview=null;return;
-          }
+          busy(false);
+          const confirmed=await muiConfirm(message,{title:muiT('mihomo.geofiles'),confirmText:muiT('mihomo.geofilesButton'),cancelText:muiT('common.cancel'),danger:true});
+          busy(true);
+          if(!confirmed){await submit('cancel',{id:preview.id});preview=null;return;}
         }
-        const response=await submit('apply',{id:preview.id,confirmMissing:missing.length>0});
+        await submit('apply',{id:preview.id,confirmMissing:missing.length>0});
         preview=null;
-        toast(response.message||muiT('msg.geofilesUpdated'));await refresh();window.MUIMihomoSettings?.refreshOutbounds?.();
-      }catch(error){toast(error.message,true);}
-      finally{
+        result={success:true,message:muiT('geoUpdate.success')};
+        await refresh();window.MUIMihomoSettings?.refreshOutbounds?.();
+      }catch(error){
+        if(!result?.success)result={success:false,message:muiT('geoUpdate.failed')+'\n'+(error.message||String(error))};
+      }finally{
         if(preview?.id){try{await submit('cancel',{id:preview.id});}catch{}}
-        button.disabled=false;
+        busy(false);button.disabled=false;
+        if(result)await notify(result.success,result.message);
       }
     }
     async function restoreBackup(file){if(!file)return;if(!await muiConfirm(muiT('msg.confirmRestore'),{danger:true}))return;const body=new FormData();body.append('backup',file);const identity=$('#restore-identity');if(identity&&identity.checked)body.append('replaceIdentity','1');try{const response=await fetch(panelURL('api/backup'),{method:'POST',body});const data=await response.json();if(!response.ok)throw new Error(data.message||muiT('msg.restoreFailed'));toast(data.message||muiT('msg.restoreSucceeded'));const warnings=(data.data&&data.data.warnings)||[];warnings.forEach((warning,index)=>setTimeout(()=>toast(warning,true),(index+1)*400));closeModal($('#backup-modal'));await refresh();}catch(error){toast(error.message,true);}finally{$('#restore-backup-file').value='';}}
