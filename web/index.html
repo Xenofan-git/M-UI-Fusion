@@ -719,6 +719,18 @@
     .mui-dialog-panel { width: min(440px, 100%); }
     .mui-dialog-message { margin: 0; color: var(--text); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
     .mui-dialog-input { display: block; width: 100%; margin-top: 14px; }
+    /* Shared outgoing-channel control: compact selected-label width, native
+       option groups, generous click target, and theme-colored chevron. */
+    html body .mui-channel-select { display:inline-block; position:relative; vertical-align:middle; max-width:100%; min-width:0; color:var(--text); font-size:16px; font-weight:500; }
+    html body .mui-channel-select-dialog { margin-top:14px; }
+    html body .mui-channel-select > .mui-channel-sizer { display:block; visibility:hidden; pointer-events:none; white-space:nowrap; max-width:100%; overflow:hidden; box-sizing:border-box; padding:11px 40px 11px 15px; border:1px solid transparent; font-size:16px; font-weight:500; line-height:20px; }
+    html body .mui-channel-select > select { position:absolute; inset:0; display:block; box-sizing:border-box; width:100%; height:100%; min-width:0; margin:0; padding:0 38px 0 14px; border:1px solid var(--stroke); border-radius:var(--radius-sm); background:var(--surface-subtle); color:var(--text); font-size:16px; font-weight:500; line-height:20px; -webkit-appearance:none; -moz-appearance:none; appearance:none; cursor:pointer; text-overflow:ellipsis; }
+    html body .mui-channel-select > select::-ms-expand { display:none; }
+    html body .mui-channel-select::after { content:''; position:absolute; top:50%; right:16px; width:8px; height:8px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:translateY(-70%) rotate(45deg); opacity:.8; pointer-events:none; }
+    html body .mui-channel-select > select:hover:not(:disabled) { border-color:var(--teal-3); background-color:var(--surface-2); }
+    html body .mui-channel-select > select:focus-visible { border-color:var(--teal); outline:2px solid var(--teal-soft); outline-offset:2px; }
+    html body .mui-channel-select > select:disabled { opacity:.65; cursor:not-allowed; }
+
     .modal-panel.narrow.mui-dialog-alert { width: min(420px, 100%); }
     .mui-dialog-alert .modal-titlebar { justify-content: center; text-align: center; }
     .mui-dialog-alert .mui-dialog-content { display: grid; justify-items: center; gap: 14px; padding: 26px 24px 24px; text-align: center; }
@@ -1735,6 +1747,7 @@
     async function installCoreVersion(input){if(!await muiConfirm(muiT('msg.confirmSwitchCore',{tag:input.value}))){input.checked=false;return;}$$('input[name="core-release"]').forEach(item=>item.disabled=true);toast(muiT('msg.downloadingCore',{tag:input.value}));try{const response=await api('/api/core/install',{method:'POST',body:JSON.stringify({tag:input.value})});toast(response.message||muiT('msg.coreSwitched'));await refresh();closeModal($('#version-modal'));}catch(error){toast(error.message,true);await openVersionModal();}}
     async function refreshGeoChannels(){
       const field=$('#geo-update-channel'),button=$('#update-geofiles');
+      window.muiStyleChannelSelect?.(field);
       if(button.disabled||field.disabled)return;
       const storageKey='mui.geo.download.channel:'+location.pathname;
       let selected=field.value||'DIRECT';
@@ -1757,7 +1770,7 @@
           const unavailable=new Option(selected+' ('+muiT('geoUpdate.unavailable')+')',selected);
           unavailable.disabled=true;field.append(unavailable);
         }
-        field.value=selected;field.dataset.loaded='1';
+        field.value=selected;field.dataset.loaded='1';field.muiChannelSync?.();
       }catch(error){
         // Keep a remembered non-DIRECT selection even if inventory cannot be read.
         // Never quietly switch an existing choice to direct.
@@ -1765,7 +1778,7 @@
           const unavailable=new Option(selected+' ('+muiT('geoUpdate.unavailable')+')',selected);
           unavailable.disabled=true;field.append(unavailable);
         }
-        field.value=selected;toast(error.message,true);
+        field.value=selected;field.muiChannelSync?.();toast(error.message,true);
       }finally{field.disabled=false;button.disabled=false;}
       field.onchange=()=>{try{localStorage.setItem(storageKey,field.value);}catch{}};
     }
@@ -2241,6 +2254,6 @@
   <script src="static/sub-templates.js"></script>
   <script src="static/country-flags.js"></script>
   <script src="static/outbound-subscriptions.js?v=122"></script>
-  <script src="static/dialog.js?v=5"></script><script src="static/client-schedule.js"></script><script src="static/xray-import.js"></script>
+  <script src="static/dialog.js?v=6"></script><script src="static/client-schedule.js"></script><script src="static/xray-import.js"></script>
 </body>
 </html>

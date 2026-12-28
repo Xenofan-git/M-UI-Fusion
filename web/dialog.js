@@ -21,6 +21,26 @@
     return element;
   };
 
+  // Keep native select semantics and optgroups, with a theme-matched
+  // compact control whose width follows the selected label (not the
+  // longest available option). Works on browsers without field-sizing.
+  window.muiStyleChannelSelect = select => {
+    if (!select) return;
+    if (select.muiChannelSync) { select.muiChannelSync(); return; }
+    const wrap = document.createElement('span');
+    wrap.className = 'mui-channel-select' + (select.classList.contains('mui-dialog-input') ? ' mui-channel-select-dialog' : '');
+    const sizer = document.createElement('span');
+    sizer.className = 'mui-channel-sizer';
+    sizer.setAttribute('aria-hidden','true');
+    select.before(wrap);
+    wrap.append(sizer,select);
+    const sync = () => { sizer.textContent = select.selectedOptions[0]?.textContent || select.value || 'Direct'; };
+    select.muiChannelSync = sync;
+    select.addEventListener('change',sync);
+    new MutationObserver(sync).observe(select,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['selected','label']});
+    sync();
+  };
+
   const show = ({title, message, input, confirmText, cancelText, danger, singleButton = false, success = false, error = false, autoCloseMs = 0}) => new Promise(resolve => {
     const job = () => {
       const backdrop = document.createElement('div');
@@ -71,6 +91,7 @@
         field.spellcheck = false;
         field.setAttribute('aria-label', message);
         content.appendChild(field);
+        if(input.groups)window.muiStyleChannelSelect(field);
       }
 
       const footer = document.createElement('footer');
