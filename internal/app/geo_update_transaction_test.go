@@ -68,3 +68,33 @@ func TestGeoMetaCatalogFixture(t *testing.T){
  if !got["gb"]||!got["de"]||got["not-a-real-category"]{t.Fatal(fmt.Sprint(got))}
 }
 
+func TestGeoConfirmedApplyAndCancel(t *testing.T){
+ m:=&CoreManager{dataDir:t.TempDir(),state:defaultState()}
+ m.state.Settings.CorePath="" // offline fixture; no service is started
+ m.state.RoutingRules=[]MihomoRoutingRule{{ID:"gone",Type:"GEOSITE",Payload:"lost",Target:"REJECT"},{ID:"match",Type:"MATCH",Target:"DIRECT"}}
+ for _,file:=range geoUpdateFiles{if err:=os.WriteFile(filepath.Join(m.dataDir,file.Name),[]byte("old-"+file.Name),0600);err!=nil{t.Fatal(err)}}
+ prep:=func(id string)*geoUpdatePreview{
+  stage,err:=os.MkdirTemp(m.dataDir,".geo-update-");if err!=nil{t.Fatal(err)}
+  hashes:=map[string]string{}
+  for _,file:=range geoUpdateFiles{path:=filepath.Join(stage,file.Name);if err:=os.WriteFile(path,[]byte("new-"+file.Name),0600);err!=nil{t.Fatal(err)};digest,err:=fileSHA256(path);if err!=nil{t.Fatal(err)};hashes[file.Name]=digest}
+  catalog:=map[geoRef]bool{}
+  _,missing,err:=geoProposal(m.state,catalog);if err!=nil{t.Fatal(err)}
+  return &geoUpdatePreview{ID:id,Dir:stage,Expires:time.Now().Add(time.Minute),Fingerprint:geoFingerprint(m.state),Missing:missing,Catalog:catalog,Hashes:hashes}
+ }
+ p:=prep("cancel");m.geoPending=p
+ a:=&App{manager:m}
+ req:=httptest.NewRequest(http.MethodPost,"/api/geofiles/update",strings.NewReader(`{"action":"cancel","id":"cancel"}`));req.Header.Set("Content-Type","application/json");req.Header.Set("X-MUI-Geo-Update","1")
+ rec:=httptest.NewRecorder();a.handleGeoUpdateTransaction(rec,req)
+ if rec.Code!=200||m.geoPending!=nil{t.Fatal("cancel did not complete")}
+ if _,err:=os.Stat(p.Dir);!os.IsNotExist(err){t.Fatal("cancel did not delete candidate")}
+ if len(m.state.RoutingRules)!=2{t.Fatal("cancel changed rules")}
+ m.geoPending=prep("approve")
+ if err:=m.applyGeoPreview(context.Background(),"approve",true);err!=nil{t.Fatal(err)}
+ if len(m.state.RoutingRules)!=1||m.state.RoutingRules[0].ID!="match"{t.Fatal("approved apply did not preserve MATCH only")}
+ for _,file:=range geoUpdateFiles{
+  got,err:=os.ReadFile(filepath.Join(m.dataDir,file.Name));if err!=nil||string(got)!="new-"+file.Name{t.Fatal("missing updated file",file.Name)}
+  got,err=os.ReadFile(filepath.Join(m.dataDir,file.Name+".backup"));if err!=nil||string(got)!="old-"+file.Name{t.Fatal("missing backup",file.Name)}
+ }
+ if _,err:=os.Stat(filepath.Join(m.dataDir,"state.json"));err!=nil{t.Fatal("updated routing state not saved",err)}
+}
+
