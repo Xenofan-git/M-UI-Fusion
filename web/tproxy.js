@@ -34,7 +34,7 @@
       title:["Прозрачный прокси","Transparent proxy"],
       "onearm-label":["Один кабель LAN/WAN","Single-cable LAN/WAN"],
       "onearm-help":["Явно разрешает локальную сеть и модем на одном интерфейсе. Клиенты должны использовать IP M-UI как шлюз.","Explicitly allows clients and uplink on the same interface. Clients must use the M-UI host as their gateway."],
-      "outbound-label":["Выходящий сетевой интерфейс","Outgoing network interface"],
+      "outbound-label":["Исходящий сетевой интерфейс","Outgoing network interface"],
       "outbound-help":["VPN или балансировщик для клиентов, независимо от других входов. Выберите «Правила маршрутизации», чтобы использовать настроенные правила.","VPN or policy group for clients only, independent of other inbounds. Choose “Routing rules” to use the configured routing rules."],
       "iface-label":["Входящий сетевой интерфейс","Incoming network interface"],
       "iface-help":["Интерфейс, через который поступает трафик клиентов: Ethernet (LAN/WAN) или Wi-Fi. Если точка доступа подключена к Ethernet, выберите Ethernet-порт. Системный трафик не перехватывается.","The interface receiving client traffic: Ethernet (LAN/WAN) or Wi-Fi. If the access point is connected by Ethernet, select the Ethernet port. Host traffic is not intercepted."],
@@ -240,7 +240,7 @@
       const op=document.createElement("option");op.value=value;op.textContent=text;op.disabled=disabled;if(help)op.dataset.tproxyWanHelp=help;outbound.append(op);
     };
     if(mappings.length){
-      el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
+      el("outbound-label").textContent=tr("Исходящий сетевой интерфейс","Outgoing network interface");
       el("outbound-help").textContent=tr("Выбор канала для клиентов TProxy. В автоматическом режиме указанный интерфейс основной; правила маршрутизации сохраняются.","Choose the WAN for TProxy clients. Automatic mode prefers the indicated interface and preserves routing rules.");
       if(!mappings.some(o=>o.outbound===selected))add("",tr("Выбрать режим WAN","Select WAN mode"),true);
       for(const o of mappings){
@@ -249,7 +249,7 @@
         add(o.outbound,label,false,help);
       }
     }else if(el("onearm").checked){
-      el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
+      el("outbound-label").textContent=tr("Исходящий сетевой интерфейс","Outgoing network interface");
       el("outbound-help").textContent=tr("Соответствие интерфейсов и WAN-режимов ещё не настроено. Сохранённый выход остаётся доступен.","Interface-to-WAN-mode mapping is not configured. The saved outbound remains available.");
       const saved=view?.config?.outbound||"";
       // A pre-mapping installation remains usable but cannot expose a long
@@ -257,7 +257,7 @@
       if(saved){add(saved,tr("Сохранённый выход: ","Saved outbound: ")+saved);selected=saved;}
       else {add("",tr("Правила маршрутизации (WAN не настроен)","Routing rules (WAN not configured)"));selected="";}
     }else{
-      el("outbound-label").textContent=tr("Выходящий сетевой интерфейс","Outgoing network interface");
+      el("outbound-label").textContent=tr("Исходящий сетевой интерфейс","Outgoing network interface");
       el("outbound-help").textContent=tr("VPN или балансировщик для клиентов, независимо от других входов. Выберите «Правила маршрутизации», чтобы использовать настроенные правила.","VPN or policy group for clients only, independent of other inbounds. Choose “Routing rules” to use the configured routing rules.");
       add("",tr("Правила маршрутизации","Routing rules"));
       for(const name of view?.outbounds||[])add(name,name);

@@ -30,7 +30,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.locator("#tproxy-status").filter({hasText:"Выключен"}).waitFor();
  assert.match(await page.locator('#tproxy-status').textContent(),/Выключен/);
  assert.equal(await page.locator('#tproxy-nav-label').textContent(),'Настройки TProxy');
- assert.equal(await page.locator('#tproxy-outbound-label').textContent(),'Выходящий сетевой интерфейс');
+ assert.equal(await page.locator('#tproxy-outbound-label').textContent(),'Исходящий сетевой интерфейс');
  assert.equal(await page.locator('#tproxy-outbound').inputValue(),'');
  assert.deepEqual(await page.locator('#tproxy-outbound option').allTextContents(),['Правила маршрутизации','Beeline','MTS','Auto','subscription-server-001','subscription-server-002']);
  await page.evaluate(()=>{window.lang="en";window.dispatchEvent(new Event("mui-langchange"));});
@@ -50,7 +50,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.locator('#tproxy-onearm').check();
  assert.equal(await page.locator('#tproxy-outbound option').count(),1);
  assert.match(await page.locator('#tproxy-outbound-help').textContent(),/ещё не настроено/);
- assert.equal(await page.locator("#tproxy-outbound-label").textContent(),"Выходящий сетевой интерфейс");
+ assert.equal(await page.locator("#tproxy-outbound-label").textContent(),"Исходящий сетевой интерфейс");
  assert.match(await page.locator('#tproxy-outbound option').textContent(),/WAN не настроен/);
  const mapping=[
   {interface:'eth0',mode:'manual',outbound:'Manual A',localClientRoutes:true},
