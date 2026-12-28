@@ -27,6 +27,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   await active.filter({hasText:'eth0'}).waitFor();
   for(const mode of ['light','dark','ultra-dark']){
    await page.evaluate(mode=>{document.documentElement.dataset.theme=mode;document.body.classList.toggle('dark',mode!=='light');document.documentElement.classList.toggle('dark',mode!=='light');},mode);
+   if(mode!=="light")await page.waitForFunction(()=>getComputedStyle(document.getElementById("tproxy-current-wan-value")).color===getComputedStyle(document.getElementById("tproxy-status")).color,{},{timeout:3000});
    const appearance=await active.evaluate(e=>{
     const s=getComputedStyle(e),status=getComputedStyle(document.getElementById('tproxy-status'));
     return {color:s.color,border:s.borderTopWidth,borderColor:s.borderTopColor,radius:s.borderTopLeftRadius,bg:s.backgroundColor,statusColor:status.color};
