@@ -135,20 +135,32 @@ func geoStagedCatalog(ctx context.Context,dir string,state State)(map[geoRef]boo
  for name:=range actual{result[geoRef{"GEOIP",name}]=true}
  return result,nil
 }
+// Every database and checksum, including a mirror retry, uses this one
+// explicit HTTP client. A failed selected proxy never falls back to DIRECT.
+func downloadGeoFiles(ctx context.Context,client *http.Client,dir string)error{
+ for _,file:=range geoUpdateFiles{
+  destination:=filepath.Join(dir,file.Name)
+  var dlErr error
+  for _,source:=range file.URLs{
+   if ctx.Err()!=nil{return ctx.Err()}
+   dlErr=downloadOfficialFileWithClient(ctx,client,source,destination,maximumDownload)
+   if dlErr==nil{dlErr=verifyGeofileChecksumWithClient(ctx,client,source,destination)}
+   if dlErr==nil{break}
+  }
+  if dlErr!=nil{return fmt.Errorf("could not download or verify %s",file.Name)}
+ }
+ return nil
+}
+
 func (m *CoreManager) discardGeoPreviewLocked(){
  if m.geoPending!=nil{_ =os.RemoveAll(m.geoPending.Dir);m.geoPending=nil}
 }
-func (m *CoreManager) prepareGeoUpdate(ctx context.Context)(*geoUpdatePreview,error){
+func (m *CoreManager) prepareGeoUpdate(ctx context.Context,client *http.Client)(*geoUpdatePreview,error){
  m.geoMu.Lock();defer m.geoMu.Unlock()
  m.discardGeoPreviewLocked()
  dir,err:=os.MkdirTemp(m.dataDir,".geo-update-");if err!=nil{return nil,err}
  keep:=false;defer func(){if !keep{_ =os.RemoveAll(dir)}}()
- for _,file:=range geoUpdateFiles{
-  destination:=filepath.Join(dir,file.Name)
-  var dlErr error
-  for _,source:=range file.URLs{dlErr=downloadOfficialFile(ctx,source,destination,maximumDownload);if dlErr==nil{dlErr=verifyGeofileChecksum(ctx,source,destination)};if dlErr==nil{break}}
-  if dlErr!=nil{return nil,fmt.Errorf("could not download or verify %s",file.Name)}
- }
+ if err:=downloadGeoFiles(ctx,client,dir);err!=nil{return nil,err}
  m.mu.Lock();state:=m.state;fingerprint:=geoFingerprint(state);m.mu.Unlock()
  scan,cancel:=context.WithTimeout(ctx,90*time.Second);defer cancel()
  catalog,err:=geoStagedCatalog(scan,dir,state);if err!=nil{return nil,err}
@@ -253,16 +265,34 @@ func (m *CoreManager) applyGeoPreview(ctx context.Context,id string,confirm bool
 }
 func (a *App) handleGeoUpdateTransaction(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
+ if r.Method==http.MethodGet&&r.URL.Query().Get("channels")=="1"{
+  channels:=panelChannels(nil)
+  if a.manager!=nil&&!dockerPanelRuntime()&&nativePanelUpdateSupported(r.Context()){channels=panelChannels(a.manager.outboundsSnapshot())}
+  writeJSON(w,http.StatusOK,apiResponse{OK:true,Data:map[string]any{"channels":channels}});return
+ }
  if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,apiResponse{Message:"method not allowed"});return}
  if r.Header.Get("X-MUI-Geo-Update")!="1"||!strings.HasPrefix(r.Header.Get("Content-Type"),"application/json"){writeJSON(w,http.StatusForbidden,apiResponse{Message:"Geo update confirmation required; reload the panel"});return}
- var input struct{Action string `json:"action"`; ID string `json:"id"`; Confirm bool `json:"confirmMissing"`}
- r.Body=http.MaxBytesReader(w,r.Body,1024)
+ var input struct{Action string `json:"action"`; ID string `json:"id"`; Confirm bool `json:"confirmMissing"`; Channel string `json:"channel"`}
+ r.Body=http.MaxBytesReader(w,r.Body,4096)
  if err:=decodeJSON(r,&input);err!=nil{writeJSON(w,http.StatusBadRequest,apiResponse{Message:"invalid Geo update request"});return}
  fail:=func(status int,err error){writeJSON(w,status,apiResponse{Message:err.Error()})}
  switch input.Action{
  case "prepare":
-  preview,err:=a.manager.prepareGeoUpdate(r.Context());if err!=nil{fail(http.StatusBadGateway,err);return}
-  writeJSON(w,http.StatusOK,apiResponse{OK:true,Data:map[string]any{"id":preview.ID,"missing":preview.Missing}})
+  channel:=input.Channel;if channel==""{channel="DIRECT"}
+  if a.manager==nil{fail(http.StatusServiceUnavailable,fmt.Errorf("Geo updater unavailable"));return}
+  if channel!="DIRECT"{
+   valid:=false;for _,entry:=range panelChannels(a.manager.outboundsSnapshot()){if entry.Name==channel&&entry.Kind!="direct"{valid=true;break}}
+   if !valid{fail(http.StatusBadRequest,fmt.Errorf("unknown Geo download channel"));return}
+   if dockerPanelRuntime(){fail(http.StatusBadRequest,fmt.Errorf("selected Geo download channel requires native Linux"));return}
+  }
+  ctx:=r.Context()
+  if channel!="DIRECT"{var cancel context.CancelFunc;ctx,cancel=context.WithTimeout(ctx,14*time.Minute);defer cancel()}
+  route,err:=a.startPanelChannel(ctx,channel)
+  if err!=nil{fail(http.StatusBadGateway,err);return}
+  defer route.stop()
+  client:=route.client(15*time.Minute,officialDownloadRedirect);defer client.CloseIdleConnections()
+  preview,err:=a.manager.prepareGeoUpdate(ctx,client);if err!=nil{fail(http.StatusBadGateway,err);return}
+  writeJSON(w,http.StatusOK,apiResponse{OK:true,Data:map[string]any{"id":preview.ID,"missing":preview.Missing,"channel":channel}})
  case "cancel":
   a.manager.geoMu.Lock();if a.manager.geoPending!=nil&&a.manager.geoPending.ID==input.ID{a.manager.discardGeoPreviewLocked()};a.manager.geoMu.Unlock()
   writeJSON(w,http.StatusOK,apiResponse{OK:true})

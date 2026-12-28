@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 (async()=>{
  const html=fs.readFileSync('web/index.html','utf8');
  const styles=[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>|<link\b[^>]*rel="stylesheet"[^>]*href="static\/([^"?]+)[^"]*"[^>]*>/gi)].map(m=>'<style>'+(m[1]!==undefined?m[1]:fs.readFileSync('web/'+m[2],'utf8'))+'</style>').join('');
- const geoSource=html.slice(html.indexOf('    async function updateGeofiles(){'),html.indexOf('    async function restoreBackup('));
+ const geoSource=html.slice(html.indexOf('    async function refreshGeoChannels(){'),html.indexOf('    async function restoreBackup('));
  const basics=html.slice(html.indexOf('<form id="mihomo-basics-form"'),html.indexOf('</form>',html.indexOf('<form id="mihomo-basics-form"'))+7);
  const version=html.slice(html.indexOf('id="version-modal"'),html.indexOf('id="backup-modal"'));
  assert(!version.includes('id="update-geofiles"'));
@@ -30,11 +30,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   // Drive the actual click handler with controlled server responses.
   await page.addScriptTag({content:geoSource});
   await page.evaluate(()=>{
-    window.$=s=>document.querySelector(s);
+    window.$=s=>document.querySelector(s);window.toast=()=>{};
     window.refresh=async()=>{};
     window.MUIMihomoSettings={isDirty:()=>false,refreshOutbounds:()=>{}};
     window.geoCalls=[];
     window.api=async(path,opts)=>{
+      if(path==='/api/geofiles/update?channels=1')return {channels:[{kind:'direct',name:'DIRECT'},{kind:'proxy',name:'Node'},{kind:'group',name:'Foreign'}]};
       const request=JSON.parse(opts.body);window.geoCalls.push(request);
       if(request.action==='prepare')return await new Promise(resolve=>window.geoPrepare=resolve);
       if(request.action==='apply')return await new Promise((resolve,reject)=>{window.geoApply=resolve;window.geoFail=reject;});
@@ -42,10 +43,19 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
     };
     document.querySelector('#update-geofiles').onclick=window.updateGeofiles;
   });
+  await page.evaluate(()=>window.refreshGeoChannels());
+  const channel=page.locator('#geo-update-channel');
+  assert.equal(await channel.inputValue(),'DIRECT');
+  assert.deepEqual(await channel.locator('option').evaluateAll(els=>els.map(e=>e.value)),['DIRECT','Foreign','Node']);
+  assert.deepEqual(await channel.locator('optgroup').evaluateAll(els=>els.map(e=>e.label)),['panelUpdate.balancers','panelUpdate.outbounds']);
+  const rows=page.locator('#basics-geofiles .basics-row');
+  assert((await rows.nth(1).locator('#geo-update-channel').count())===1);
+  await channel.selectOption('Foreign');
   const geoButton=page.locator('#update-geofiles'),spinner=page.locator('#geo-update-spinner');
   assert(!await spinner.isVisible());
   await geoButton.click();
-  assert(await geoButton.isDisabled()&&await spinner.isVisible());
+  assert(await geoButton.isDisabled()&&await spinner.isVisible()&&await channel.isDisabled());
+  assert.equal(await page.evaluate(()=>window.geoCalls.at(-1).channel),'Foreign');
   assert.equal(await geoButton.getAttribute('aria-busy'),'true');
   const circle=await spinner.locator('.geo-update-ring').boundingBox(),btn=await geoButton.boundingBox();
   assert(circle.x>=btn.x+btn.width-1 || circle.y>=btn.y+btn.height-1);
@@ -56,7 +66,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   await page.evaluate(()=>window.geoApply({}));
   const result=page.locator('.mui-dialog-alert');
   await result.waitFor();
-  assert(!await spinner.isVisible()&&!await geoButton.isDisabled());
+  assert(!await spinner.isVisible()&&!await geoButton.isDisabled()&&!await channel.isDisabled());
   assert.equal(await result.locator('.mui-dialog-status-icon').textContent(),'✓');
   assert(await result.locator('.mui-dialog-message').textContent()==='geoUpdate.success');
   const resultBounds=await result.boundingBox();
@@ -87,6 +97,6 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   await page.close();
  }
  }finally{await browser.close();}
- console.log('PASS: update channel modal, group ordering, default, cancellation and Geo progress, success/error, cancellation and auto-close in 18 layouts');
+ console.log('PASS: update channel modal, group ordering, default, cancellation and Geo channel/selection, progress, success/error, cancellation and auto-close in 18 layouts');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

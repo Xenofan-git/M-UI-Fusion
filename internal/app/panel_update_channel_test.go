@@ -2,6 +2,8 @@ package app
 
 import (
  "context"
+ "crypto/sha256"
+ "path"
  "fmt"
  "io"
  "net"
@@ -60,10 +62,25 @@ func TestPanelChannelRealMihomo(t *testing.T){
  origin:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprint(w,"verified update fixture")}))
  defer origin.Close()
  originAddr:=strings.TrimPrefix(origin.URL,"http://")
+ var geoHits atomic.Int32
+ var mirrorHits atomic.Int32
+ tlsOrigin:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  geoHits.Add(1)
+  name:=path.Base(r.URL.Path)
+  if r.Host=="github.com"&&name=="geoip.dat"{http.Error(w,"fixture primary unavailable",503);return}
+  if r.Host=="fastly.jsdelivr.net"{mirrorHits.Add(1)}
+  content:=[]byte("Geo fixture "+strings.TrimSuffix(name,".sha256sum"))
+  if strings.HasSuffix(name,".sha256sum"){fmt.Fprintf(w,"%x  %s",sha256.Sum256(content),strings.TrimSuffix(name,".sha256sum"));return}
+  w.Write(content)
+ }))
+ defer tlsOrigin.Close()
+ tlsAddr:=strings.TrimPrefix(tlsOrigin.URL,"https://")
  proxy:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   hits.Add(1)
   if r.Method!="CONNECT"{http.Error(w,"unexpected upstream route",http.StatusBadRequest);return}
-  upstream,e:=net.DialTimeout("tcp",originAddr,2*time.Second);if e!=nil{http.Error(w,"fixture",502);return}
+  target:=originAddr
+  if r.Host=="github.com:443"||r.Host=="fastly.jsdelivr.net:443"{target=tlsAddr}
+  upstream,e:=net.DialTimeout("tcp",target,2*time.Second);if e!=nil{http.Error(w,"fixture",502);return}
   defer upstream.Close()
   conn,buf,e:=w.(http.Hijacker).Hijack();if e!=nil{return};defer conn.Close()
   fmt.Fprint(buf,"HTTP/1.1 200 Connection Established\r\n\r\n");buf.Flush()
@@ -88,7 +105,23 @@ func TestPanelChannelRealMihomo(t *testing.T){
  resp,e:=client.Get(origin.URL);if e!=nil{t.Fatal(e)};body,_:=io.ReadAll(resp.Body);resp.Body.Close()
  if resp.StatusCode!=200||string(body)!="verified update fixture"||hits.Load()==0{t.Fatalf("wrong egress: status %d hits %d",resp.StatusCode,hits.Load())}
  client.CloseIdleConnections()
+ // Exercise the actual Geo download function through the isolated Mihomo
+ // route: three files, three checksums, and a mirror retry.
+ geoClient:=route.client(5*time.Second,officialDownloadRedirect)
+ tlsCfg:=tlsOrigin.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+ tlsCfg.ServerName="127.0.0.1"
+ geoClient.Transport.(*http.Transport).TLSClientConfig=tlsCfg
+ geoDir:=t.TempDir()
+ if e=downloadGeoFiles(ctx,geoClient,geoDir);e!=nil{t.Fatal(e)}
+ if geoHits.Load()!=7||mirrorHits.Load()!=2{t.Fatalf("unexpected Geo route counts: all=%d mirror=%d",geoHits.Load(),mirrorHits.Load())}
+ for _,file:=range geoUpdateFiles{if body,e:=os.ReadFile(filepath.Join(geoDir,file.Name));e!=nil||!strings.HasPrefix(string(body),"Geo fixture "){t.Fatal("missing verified Geo file",file.Name,e)}}
+ geoClient.CloseIdleConnections()
  proxy.Close()
+ failedGeo:=route.client(time.Second,officialDownloadRedirect)
+ failedGeo.Transport.(*http.Transport).TLSClientConfig=tlsCfg
+ if e=downloadGeoFiles(ctx,failedGeo,t.TempDir());e==nil{t.Fatal("Geo update unexpectedly fell back to direct")}
+ if geoHits.Load()!=7{t.Fatal("failed selected channel reached origin")}
+
  client=route.client(4*time.Second,nil)
  resp,e=client.Get(origin.URL);if e==nil{resp.Body.Close();if resp.StatusCode==200{t.Fatal("failed selected route silently fell back to direct")}}
 }

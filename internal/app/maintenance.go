@@ -747,9 +747,13 @@ func unpackCoreArchive(archivePath, destination string) error {
 // It catches truncated or mismatched files, such as a mirror serving a stale copy;
 // a mirror without a usable checksum counts as failed so the next one is tried.
 func verifyGeofileChecksum(ctx context.Context, sourceURL, path string) error {
+	return verifyGeofileChecksumWithClient(ctx, nil, sourceURL, path)
+}
+
+func verifyGeofileChecksumWithClient(ctx context.Context, client *http.Client, sourceURL, path string) error {
 	sumPath := path + ".sha256sum"
 	defer os.Remove(sumPath)
-	if err := downloadOfficialFile(ctx, sourceURL+".sha256sum", sumPath, 4<<10); err != nil {
+	if err := downloadOfficialFileWithClient(ctx, client, sourceURL+".sha256sum", sumPath, 4<<10); err != nil {
 		return fmt.Errorf("无法获取校验文件: %w", err)
 	}
 	raw, err := os.ReadFile(sumPath)
@@ -771,24 +775,19 @@ func verifyGeofileChecksum(ctx context.Context, sourceURL, path string) error {
 }
 
 func downloadOfficialFile(ctx context.Context, sourceURL, destination string, maximum int64) error {
+	return downloadOfficialFileWithClient(ctx, nil, sourceURL, destination, maximum)
+}
+
+func downloadOfficialFileWithClient(ctx context.Context, client *http.Client, sourceURL, destination string, maximum int64) error {
 	parsed, err := url.Parse(sourceURL)
 	if err != nil || parsed.Scheme != "https" || !isApprovedDownloadHost(parsed.Hostname()) {
 		return fmt.Errorf("拒绝未授权的下载地址")
 	}
 	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, sourceURL, nil)
 	request.Header.Set("User-Agent", "m-ui/"+appVersion)
-	client := &http.Client{Timeout: 15 * time.Minute, CheckRedirect: func(request *http.Request, via []*http.Request) error {
-		if len(via) > 8 {
-			return errors.New("too many redirects")
-		}
-		if request.URL.Scheme != "https" {
-			return errors.New("insecure redirect")
-		}
-		if !isApprovedDownloadHost(request.URL.Hostname()) {
-			return errors.New("redirected outside approved hosts")
-		}
-		return nil
-	}}
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Minute, CheckRedirect: officialDownloadRedirect}
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return err
@@ -801,6 +800,19 @@ func downloadOfficialFile(ctx context.Context, sourceURL, destination string, ma
 		return fmt.Errorf("下载文件超过大小限制")
 	}
 	return writeStreamAtomically(destination, io.LimitReader(response.Body, maximum+1), 0600, maximum)
+}
+
+func officialDownloadRedirect(request *http.Request, via []*http.Request) error {
+	if len(via) > 8 {
+		return errors.New("too many redirects")
+	}
+	if request.URL.Scheme != "https" {
+		return errors.New("insecure redirect")
+	}
+	if !isApprovedDownloadHost(request.URL.Hostname()) {
+		return errors.New("redirected outside approved hosts")
+	}
+	return nil
 }
 
 func isApprovedDownloadHost(host string) bool {

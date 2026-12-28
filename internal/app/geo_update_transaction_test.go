@@ -98,3 +98,16 @@ func TestGeoConfirmedApplyAndCancel(t *testing.T){
  if _,err:=os.Stat(filepath.Join(m.dataDir,"state.json"));err!=nil{t.Fatal("updated routing state not saved",err)}
 }
 
+
+func TestGeoChannelInventoryAndRejectUnknown(t *testing.T){
+ m:=&CoreManager{dataDir:t.TempDir(),state:defaultState()}
+ a:=&App{manager:m}
+ req:=httptest.NewRequest(http.MethodGet,"/api/geofiles/update?channels=1",nil)
+ out:=httptest.NewRecorder();a.handleGeoUpdateTransaction(out,req)
+ if out.Code!=200||!strings.Contains(out.Body.String(),"DIRECT"){t.Fatal(out.Code,out.Body.String())}
+ req=httptest.NewRequest(http.MethodPost,"/api/geofiles/update",strings.NewReader("{\"action\":\"prepare\",\"channel\":\"http://invalid.example\"}"))
+ req.Header.Set("Content-Type","application/json");req.Header.Set("X-MUI-Geo-Update","1")
+ out=httptest.NewRecorder();a.handleGeoUpdateTransaction(out,req)
+ if out.Code!=http.StatusBadRequest||!strings.Contains(out.Body.String(),"unknown Geo download channel"){t.Fatal(out.Code,out.Body.String())}
+ entries,err:=os.ReadDir(m.dataDir);if err!=nil||len(entries)!=0{t.Fatal("invalid channel started staging",err)}
+}

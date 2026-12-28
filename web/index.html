@@ -1113,6 +1113,7 @@
                     </div></details>
                     <details class="basics-section" id="basics-geofiles"><summary data-i18n="mihomo.geofiles">Geo-файлы</summary><div class="basics-section-body">
                       <div class="basics-row"><div><label data-i18n="mihomo.geofilesSource">Источник Geo-файлов</label><p data-i18n="mihomo.geofilesFallback">Резервная загрузка через jsDelivr из того же репозитория.</p></div><div class="basics-control"><a href="https://github.com/MetaCubeX/meta-rules-dat/releases/tag/latest" target="_blank" rel="noopener noreferrer">MetaCubeX/meta-rules-dat</a></div></div>
+                      <div class="basics-row"><div><label for="geo-update-channel" data-i18n="geoUpdate.channel">Канал загрузки Geo-файлов</label><p data-i18n="geoUpdate.channelHint">Все файлы и контрольные суммы загружаются через выбранное подключение.</p></div><div class="basics-control"><select id="geo-update-channel" data-no-swift-picker><option value="DIRECT" data-i18n="panelUpdate.direct">Direct (напрямую)</option></select></div></div>
                       <div class="basics-row"><div><label data-i18n="mihomo.geofilesUpdate">Обновление Geo-файлов</label><p>GeoIP.dat, GeoSite.dat, geoip.metadb</p></div><div class="basics-control geo-update-control"><button type="button" class="outline-btn" id="update-geofiles" aria-busy="false" data-i18n="mihomo.geofilesButton">Обновить Geo-файлы</button><span id="geo-update-spinner" class="geo-update-spinner" role="status" aria-live="polite" hidden><span class="geo-update-ring" aria-hidden="true"></span><span class="geo-update-sr" data-i18n="geoUpdate.checking">Загрузка и предварительная проверка Geo-файлов…</span></span></div></div>
                     </div></details>
                     <details class="basics-section"><summary data-i18n="mihomo.basic.sniffer">Sniffer · определение доменов</summary><div class="basics-section-body">
@@ -1732,16 +1733,54 @@
     async function openConfigModal(){try{const data=await api('/api/raw-config');$('#modal-config-content').value=data.config||'';openModal('config-modal');}catch(error){toast(error.message,true);}}
     async function openVersionModal(){openModal('version-modal');const list=$('#release-list');list.innerHTML=`<div class="loading-line">${muiT('modal.fetchingReleases')}</div>`;try{const releases=await api('/api/core/releases');const current=app.state?.coreVersion||'';list.innerHTML=releases.length?releases.map(release=>`<label class="release-row"><span class="release-meta"><span class="tiny-tag ${release.prerelease?'purple':''}">${esc(release.tag)}</span><small>${esc(release.asset||muiT('modal.noBuildForPlatform'))}</small></span><input class="release-install" type="radio" name="core-release" value="${esc(release.tag)}" ${current.includes(release.tag)?'checked':''} ${release.available?'':'disabled'}></label>`).join(''):`<div class="loading-line">${muiT('modal.noReleases')}</div>`;$$('input[name="core-release"]',list).forEach(input=>input.onchange=()=>installCoreVersion(input));}catch(error){list.innerHTML=`<div class="loading-line">${esc(error.message)}</div>`;}}
     async function installCoreVersion(input){if(!await muiConfirm(muiT('msg.confirmSwitchCore',{tag:input.value}))){input.checked=false;return;}$$('input[name="core-release"]').forEach(item=>item.disabled=true);toast(muiT('msg.downloadingCore',{tag:input.value}));try{const response=await api('/api/core/install',{method:'POST',body:JSON.stringify({tag:input.value})});toast(response.message||muiT('msg.coreSwitched'));await refresh();closeModal($('#version-modal'));}catch(error){toast(error.message,true);await openVersionModal();}}
+    async function refreshGeoChannels(){
+      const field=$('#geo-update-channel'),button=$('#update-geofiles');
+      if(button.disabled||field.disabled)return;
+      const storageKey='mui.geo.download.channel:'+location.pathname;
+      let selected=field.value||'DIRECT';
+      if(!field.dataset.loaded){try{selected=localStorage.getItem(storageKey)||selected;}catch{}}
+      field.disabled=true;button.disabled=true;
+      try{
+        const inventory=await api('/api/geofiles/update?channels=1');
+        const channels=Array.isArray(inventory.channels)?inventory.channels:[];
+        const direct=new Option(muiT('panelUpdate.direct'),'DIRECT');
+        direct.dataset.i18n='panelUpdate.direct';
+        field.replaceChildren(direct);
+        for(const [kind,key] of [['group','panelUpdate.balancers'],['proxy','panelUpdate.outbounds']]){
+          const entries=channels.filter(item=>item.kind===kind);
+          if(!entries.length)continue;
+          const group=document.createElement('optgroup');group.label=muiT(key);
+          for(const entry of entries)group.append(new Option(entry.name,entry.name));
+          field.append(group);
+        }
+        if(!Array.from(field.options).some(option=>option.value===selected)){
+          const unavailable=new Option(selected+' ('+muiT('geoUpdate.unavailable')+')',selected);
+          unavailable.disabled=true;field.append(unavailable);
+        }
+        field.value=selected;field.dataset.loaded='1';
+      }catch(error){
+        // Keep a remembered non-DIRECT selection even if inventory cannot be read.
+        // Never quietly switch an existing choice to direct.
+        if(!Array.from(field.options).some(option=>option.value===selected)){
+          const unavailable=new Option(selected+' ('+muiT('geoUpdate.unavailable')+')',selected);
+          unavailable.disabled=true;field.append(unavailable);
+        }
+        field.value=selected;toast(error.message,true);
+      }finally{field.disabled=false;button.disabled=false;}
+      field.onchange=()=>{try{localStorage.setItem(storageKey,field.value);}catch{}};
+    }
     async function updateGeofiles(){
-      const button=$('#update-geofiles'),spinner=$('#geo-update-spinner');
+      const button=$('#update-geofiles'),spinner=$('#geo-update-spinner'),field=$('#geo-update-channel');
       if(button.disabled)return;
       const notify=(success,message)=>muiAlert(message,{title:muiT('mihomo.geofiles'),success,error:!success,autoCloseMs:5000});
       if(window.MUIMihomoSettings?.isDirty?.()){await notify(false,muiT('geoUpdate.unsaved'));return;}
       const busy=value=>{spinner.hidden=!value;button.setAttribute('aria-busy',String(value));};
-      button.disabled=true;busy(true);let preview,result;
+      const channel=field.value||'DIRECT';
+      if(field.selectedOptions[0]?.disabled){await notify(false,muiT('geoUpdate.unavailable'));return;}
+      button.disabled=true;field.disabled=true;busy(true);let preview,result;
       const submit=(action,extra={})=>api('/api/geofiles/update',{method:'POST',headers:{'X-MUI-Geo-Update':'1'},body:JSON.stringify({action,...extra})});
       try{
-        preview=await submit('prepare');
+        preview=await submit('prepare',{channel});
         const missing=Array.isArray(preview.missing)?preview.missing:[];
         if(window.MUIMihomoSettings?.isDirty?.()){
           await submit('cancel',{id:preview.id});preview=null;
@@ -1763,7 +1802,7 @@
         if(!result?.success)result={success:false,message:muiT('geoUpdate.failed')+'\n'+(error.message||String(error))};
       }finally{
         if(preview?.id){try{await submit('cancel',{id:preview.id});}catch{}}
-        busy(false);button.disabled=false;
+        busy(false);button.disabled=false;field.disabled=false;
         if(result)await notify(result.success,result.message);
       }
     }
@@ -1997,7 +2036,7 @@
     $('#overview-core-toggle').onclick=()=>coreAction(coreRunning()?'stop':'start'); $('#overview-core-restart').onclick=()=>coreAction('restart'); $('#overview-version').onclick=openVersionModal; $('#overview-logs').onclick=openLogsModal; $('#overview-config').onclick=openConfigModal; $('#overview-backup').onclick=()=>openModal('backup-modal');
     $('#toggle-ip').onclick=()=>{app.ipVisible=!app.ipVisible;$$('.ip-cell').forEach(cell=>cell.classList.toggle('masked',!app.ipVisible));$('#toggle-ip').innerHTML=SF(app.ipVisible?'eye':'eye-invisible');};
     $$('[data-close-modal]').forEach(button=>button.onclick=()=>closeModal(button.closest('.modal-backdrop'))); $$('.modal-backdrop').forEach(modal=>modal.onclick=event=>{if(event.target===modal)closeModal(modal);});
-    $('#refresh-modal-logs').onclick=async()=>{await refresh();renderModalLogs();}; $('#copy-modal-config').onclick=async()=>{try{await navigator.clipboard.writeText($('#modal-config-content').value);toast(muiT('msg.configCopied'));}catch{toast(muiT('msg.clipboardBlocked'),true);}}; $('#update-geofiles').onclick=updateGeofiles; $('#restore-backup-button').onclick=()=>$('#restore-backup-file').click(); $('#restore-backup-file').onchange=event=>restoreBackup(event.target.files[0]);
+    $('#refresh-modal-logs').onclick=async()=>{await refresh();renderModalLogs();}; $('#copy-modal-config').onclick=async()=>{try{await navigator.clipboard.writeText($('#modal-config-content').value);toast(muiT('msg.configCopied'));}catch{toast(muiT('msg.clipboardBlocked'),true);}}; $('#update-geofiles').onclick=updateGeofiles; $('#basics-geofiles').addEventListener('toggle',()=>{if($('#basics-geofiles').open)void refreshGeoChannels();}); $('#restore-backup-button').onclick=()=>$('#restore-backup-file').click(); $('#restore-backup-file').onchange=event=>restoreBackup(event.target.files[0]);
     $('#client-form').onsubmit=saveClient;
     $('#client-form [name="delayedStart"]').onchange=syncClientExpiryFields;
     function syncInboundResetDay(){const form=$('#inbound-form');$('.inbound-reset-day-field',form).style.display=form.elements.trafficReset.value==='monthly'?'':'none';}
