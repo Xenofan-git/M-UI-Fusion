@@ -245,6 +245,7 @@ func (a *App) handleMihomoEditorChanges(w http.ResponseWriter, r *http.Request) 
 func (m *CoreManager) updateMihomoEditorChanges(changes mihomoEditorDelta) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+ if m.geoApplying{return fmt.Errorf("Geo files update is being applied; try again shortly")}
 	current := m.state.Outbounds
 	byID := make(map[string]MihomoOutbound, len(current))
 	for _, item := range current {
@@ -456,6 +457,7 @@ func (a *App) handleMihomoRoutingRules(w http.ResponseWriter, r *http.Request) {
 func (m *CoreManager) updateMihomoRoutingRules(input []MihomoRoutingRule) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+ if m.geoApplying{return fmt.Errorf("Geo files update is being applied; try again shortly")}
 	rules, err := normalizeMihomoRoutingRules(input, m.state.Outbounds)
 	if err != nil {
 		return err
@@ -500,6 +502,7 @@ func (m *CoreManager) updateMihomoSettings(input mihomoSettingsPayload) error {
 func (m *CoreManager) applyMihomoSettings(input mihomoSettingsPayload, outbounds []MihomoOutbound, rules []MihomoRoutingRule) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+ if m.geoApplying{return fmt.Errorf("Geo files update is being applied; try again shortly")}
 	// A subscription may refresh while the Mihomo Settings draft is open.
 	// Do not allow a stale draft to erase managed nodes or modify their source.
 	if err := validateManagedOutboundSnapshot(m.state.Outbounds, outbounds); err != nil {

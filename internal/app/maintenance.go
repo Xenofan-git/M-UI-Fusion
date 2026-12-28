@@ -534,15 +534,7 @@ func (a *App) handleCoreInstall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleGeofileUpdate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Message: "method not allowed"})
-		return
-	}
-	if err := a.manager.updateGeofiles(r.Context()); err != nil {
-		writeJSON(w, http.StatusBadGateway, apiResponse{Message: a.tr(err.Error())})
-		return
-	}
-	writeJSON(w, http.StatusOK, apiResponse{OK: true, Message: a.tr("Geofile 更新完成")})
+ a.handleGeoUpdateTransaction(w,r)
 }
 
 func fetchReleases(ctx context.Context) ([]githubRelease, error) {
@@ -748,99 +740,6 @@ func unpackCoreArchive(archivePath, destination string) error {
 	}
 	defer stream.Close()
 	return writeStreamAtomically(destination, io.LimitReader(stream, maximumDownload+1), 0755, maximumDownload)
-}
-
-func (m *CoreManager) updateGeofiles(ctx context.Context) error {
-	files := []struct {
-		Name string
-		URLs []string
-	}{
-		{"GeoIP.dat", []string{"https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat", "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat"}},
-		{"GeoSite.dat", []string{"https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat", "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"}},
-		{"geoip.metadb", []string{"https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb", "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb"}},
-	}
-	// Download all three first while Mihomo keeps running; the core is only stopped
-	// for the swap, and a failed download no longer leaves it stopped or leaves a mix
-	// of new and old files behind.
-	downloaded := make([]string, 0, len(files))
-	defer func() {
-		for _, path := range downloaded {
-			_ = os.Remove(path)
-		}
-	}()
-	for _, file := range files {
-		temporary := filepath.Join(m.dataDir, file.Name+".download")
-		var downloadErr error
-		for index, sourceURL := range file.URLs {
-			downloadErr = downloadOfficialFile(ctx, sourceURL, temporary, maximumDownload)
-			if downloadErr == nil {
-				downloadErr = verifyGeofileChecksum(ctx, sourceURL, temporary)
-			}
-			if downloadErr == nil {
-				if index > 0 {
-					m.mu.Lock()
-					m.addLogLocked(file.Name + " 已通过 jsDelivr 备用线路下载")
-					m.mu.Unlock()
-				}
-				break
-			}
-			m.mu.Lock()
-			m.addLogLocked(fmt.Sprintf("下载 %s 线路 %d 失败: %v", file.Name, index+1, downloadErr))
-			m.mu.Unlock()
-		}
-		if downloadErr != nil {
-			_ = os.Remove(temporary)
-			return fmt.Errorf("下载 %s 失败：GitHub 与 jsDelivr 均不可用，请检查网络或 HTTPS_PROXY", file.Name)
-		}
-		downloaded = append(downloaded, temporary)
-	}
-
-	m.mu.Lock()
-	wasRunning := m.runningLocked()
-	m.mu.Unlock()
-	if wasRunning {
-		if err := m.stopCore(); err != nil {
-			return err
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	var swapErr error
-	replaced := make([]string, 0, len(files))
-	for _, file := range files {
-		target := filepath.Join(m.dataDir, file.Name)
-		backup := target + ".backup"
-		_ = os.Remove(backup)
-		if _, err := os.Stat(target); err == nil {
-			if err := os.Rename(target, backup); err != nil {
-				swapErr = err
-				break
-			}
-		}
-		if err := os.Rename(filepath.Join(m.dataDir, file.Name+".download"), target); err != nil {
-			_ = os.Rename(backup, target)
-			swapErr = err
-			break
-		}
-		replaced = append(replaced, file.Name)
-	}
-	if swapErr != nil {
-		// Put the previous set back so the core never starts on a mixed set.
-		for _, name := range replaced {
-			target := filepath.Join(m.dataDir, name)
-			_ = os.Rename(target+".backup", target)
-		}
-	}
-	var startErr error
-	if wasRunning {
-		startErr = m.startCore()
-	}
-	if swapErr != nil {
-		return swapErr
-	}
-	m.mu.Lock()
-	m.addLogLocked("GeoIP.dat、GeoSite.dat 与 geoip.metadb 已更新")
-	m.mu.Unlock()
-	return startErr
 }
 
 // verifyGeofileChecksum checks a downloaded geo file against the "<file>.sha256sum"

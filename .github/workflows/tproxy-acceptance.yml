@@ -39,6 +39,10 @@ jobs:
           gzip -dc /tmp/mihomo.gz >/tmp/mihomo
           chmod +x /tmp/mihomo
           MUI_TEST_MIHOMO=/tmp/mihomo go test -v -run TestPanelChannelRealMihomo ./internal/app
+          curl --fail --location --silent --show-error https://raw.githubusercontent.com/maxmind/MaxMind-DB/22ca65d856ebb299582218203c2c2453df0cc73e/test-data/GeoIP2-Country-Test.mmdb -o /tmp/geo-test.mmdb
+          echo '36d2b906033bf2d0337f0600e9ff7bba7120671ec32ac5418c986c39f5490274  /tmp/geo-test.mmdb' | sha256sum -c -
+          MUI_TEST_MMDB=/tmp/geo-test.mmdb go test -v -run TestGeoMetaCatalogFixture ./internal/app
+          node tests/geo-update-transaction.cjs
           go test -c -o /tmp/tproxy-go-test ./internal/app
           sudo bash tests/tproxy-netns.sh /tmp/tproxy-go-test /tmp/mihomo
           sudo bash tests/tproxy-netns.sh /tmp/tproxy-go-test /tmp/mihomo onearm

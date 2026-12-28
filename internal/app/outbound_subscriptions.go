@@ -1300,6 +1300,7 @@ func (m *CoreManager) commitOutboundSubscriptionWithGroup(sub OutboundSubscripti
 }
 
 func (m *CoreManager) persistSubscriptionStateLocked(before, next State) error {
+ if m.geoApplying{return fmt.Errorf("Geo files update is being applied; try again shortly")}
 	config, err := renderStateConfig(next)
 	if err != nil {
 		return err

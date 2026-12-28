@@ -1731,7 +1731,32 @@
     async function openConfigModal(){try{const data=await api('/api/raw-config');$('#modal-config-content').value=data.config||'';openModal('config-modal');}catch(error){toast(error.message,true);}}
     async function openVersionModal(){openModal('version-modal');const list=$('#release-list');list.innerHTML=`<div class="loading-line">${muiT('modal.fetchingReleases')}</div>`;try{const releases=await api('/api/core/releases');const current=app.state?.coreVersion||'';list.innerHTML=releases.length?releases.map(release=>`<label class="release-row"><span class="release-meta"><span class="tiny-tag ${release.prerelease?'purple':''}">${esc(release.tag)}</span><small>${esc(release.asset||muiT('modal.noBuildForPlatform'))}</small></span><input class="release-install" type="radio" name="core-release" value="${esc(release.tag)}" ${current.includes(release.tag)?'checked':''} ${release.available?'':'disabled'}></label>`).join(''):`<div class="loading-line">${muiT('modal.noReleases')}</div>`;$$('input[name="core-release"]',list).forEach(input=>input.onchange=()=>installCoreVersion(input));}catch(error){list.innerHTML=`<div class="loading-line">${esc(error.message)}</div>`;}}
     async function installCoreVersion(input){if(!await muiConfirm(muiT('msg.confirmSwitchCore',{tag:input.value}))){input.checked=false;return;}$$('input[name="core-release"]').forEach(item=>item.disabled=true);toast(muiT('msg.downloadingCore',{tag:input.value}));try{const response=await api('/api/core/install',{method:'POST',body:JSON.stringify({tag:input.value})});toast(response.message||muiT('msg.coreSwitched'));await refresh();closeModal($('#version-modal'));}catch(error){toast(error.message,true);await openVersionModal();}}
-    async function updateGeofiles(){const button=$('#update-geofiles');button.disabled=true;toast(muiT('msg.downloadingGeofiles'));try{const response=await api('/api/geofiles/update',{method:'POST'});toast(response.message||muiT('msg.geofilesUpdated'));await refresh();}catch(error){toast(error.message,true);}finally{button.disabled=false;}}
+    async function updateGeofiles(){
+      const button=$('#update-geofiles');if(button.disabled)return;
+      if(window.MUIMihomoSettings?.isDirty?.()){toast(muiT('geoUpdate.unsaved'),true);return;}
+      button.disabled=true;let preview;
+      const submit=(action,extra={})=>api('/api/geofiles/update',{method:'POST',headers:{'X-MUI-Geo-Update':'1'},body:JSON.stringify({action,...extra})});
+      try{
+        toast(muiT('geoUpdate.checking'));
+        preview=await submit('prepare');
+        const missing=Array.isArray(preview.missing)?preview.missing:[];
+        if(window.MUIMihomoSettings?.isDirty?.()){await submit('cancel',{id:preview.id});preview=null;toast(muiT('geoUpdate.unsaved'),true);return;}
+        if(missing.length){
+          const pairs=missing.map(item=>item.categories.map(c=>c.kind+': '+c.name).join(', ')+' — '+item.rule+(item.target?' → '+item.target:''));
+          const message=muiT('geoUpdate.warning')+'\n\n'+pairs.join('\n')+'\n\n'+muiT('geoUpdate.continue');
+          if(!await muiConfirm(message,{title:muiT('mihomo.geofiles'),confirmText:muiT('mihomo.geofilesButton'),cancelText:muiT('common.cancel'),danger:true})){
+            await submit('cancel',{id:preview.id});preview=null;return;
+          }
+        }
+        const response=await submit('apply',{id:preview.id,confirmMissing:missing.length>0});
+        preview=null;
+        toast(response.message||muiT('msg.geofilesUpdated'));await refresh();window.MUIMihomoSettings?.refreshOutbounds?.();
+      }catch(error){toast(error.message,true);}
+      finally{
+        if(preview?.id){try{await submit('cancel',{id:preview.id});}catch{}}
+        button.disabled=false;
+      }
+    }
     async function restoreBackup(file){if(!file)return;if(!await muiConfirm(muiT('msg.confirmRestore'),{danger:true}))return;const body=new FormData();body.append('backup',file);const identity=$('#restore-identity');if(identity&&identity.checked)body.append('replaceIdentity','1');try{const response=await fetch(panelURL('api/backup'),{method:'POST',body});const data=await response.json();if(!response.ok)throw new Error(data.message||muiT('msg.restoreFailed'));toast(data.message||muiT('msg.restoreSucceeded'));const warnings=(data.data&&data.data.warnings)||[];warnings.forEach((warning,index)=>setTimeout(()=>toast(warning,true),(index+1)*400));closeModal($('#backup-modal'));await refresh();}catch(error){toast(error.message,true);}finally{$('#restore-backup-file').value='';}}
     /* ===== 主题：macOS 26 Tahoe 与 iOS 26 的三套 Apple Design 材质系统（Light / Dark / Ultra Dark OLED）。
        通过高透磨砂玻璃、发丝微边框与动态反光层实现深度空间层次；

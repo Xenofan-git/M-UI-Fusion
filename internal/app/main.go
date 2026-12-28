@@ -629,6 +629,9 @@ type State struct {
 type CoreManager struct {
 	diagnostic         *diagnosticRecorder
 	smartHealth        smartRuntime
+	geoMu sync.Mutex
+	geoPending *geoUpdatePreview
+	geoApplying bool // protected by mu; only held while applying reviewed changes
 	coreLifecycle      sync.Mutex // serialize lifecycle operations and watchdog actions
 	coreDone           chan struct{}
 	watchdog           coreWatchdogRuntime
@@ -2044,6 +2047,7 @@ func (m *CoreManager) updateSettings(input Settings) error {
 		return err
 	}
 	m.mu.Lock()
+ if m.geoApplying{m.mu.Unlock();return fmt.Errorf("Geo files update is being applied; try again shortly")}
 	if err := validateSubscriptionServicePort(input, m.state.Inbounds); err != nil {
 		m.mu.Unlock()
 		return err
