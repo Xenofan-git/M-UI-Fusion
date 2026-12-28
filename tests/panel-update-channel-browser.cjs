@@ -19,10 +19,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   assert.equal(await list.nth(1).getAttribute('id'),'basics-geofiles');
   await page.locator('#basics-geofiles summary').click();
   assert(await page.locator('#update-geofiles').isVisible());
-  await page.evaluate(()=>{window.result=undefined;window.muiChoose('Канал загрузки обновлений',[{options:[{value:'DIRECT',text:'Direct'}]},{label:'Балансировщики',options:[{value:'Foreign',text:'Foreign'}]},{label:'Исходящие',options:[{value:'Node',text:'Very long outgoing connection for a responsive selector'}]}],'DIRECT',{title:'Обновить панель',confirmText:'Проверить обновления'}).then(x=>window.result=x);});
+  await page.evaluate(()=>{window.result=undefined;window.muiChoose('Канал загрузки обновлений',[{options:[{value:'DIRECT',text:'Direct'}]},{label:'Балансировщики',options:[{value:'Foreign',text:'Foreign'}]},{label:'Исходящие',options:[{value:'Node',text:'Very long outgoing connection for a responsive selector'}]}],'DIRECT',{title:'Обновить панель',description:'По умолчанию Direct. При ограничении доступа к GitHub выберите исходящий канал.',confirmText:'Проверить обновления'}).then(x=>window.result=x);});
   const select=page.locator('.mui-dialog select');await select.waitFor();assert.equal(await select.inputValue(),'DIRECT');
   assert.deepEqual(await select.locator('option').evaluateAll(els=>els.map(e=>e.value)),['DIRECT','Foreign','Node']);
   assert.deepEqual(await select.locator('optgroup').evaluateAll(els=>els.map(e=>e.label)),['Балансировщики','Исходящие']);
+  assert((await page.locator('.mui-dialog-hint').textContent()).includes('GitHub'));
   const directBounds=await select.boundingBox();
   assert(directBounds.height>=42&&directBounds.width<240);
   const styled=await select.evaluate(e=>({font:getComputedStyle(e).fontSize,appearance:getComputedStyle(e).appearance,arrow:getComputedStyle(e.parentElement,'::after').borderRightWidth}));

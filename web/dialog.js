@@ -41,7 +41,7 @@
     sync();
   };
 
-  const show = ({title, message, input, confirmText, cancelText, danger, singleButton = false, success = false, error = false, autoCloseMs = 0}) => new Promise(resolve => {
+  const show = ({title, message, description, input, confirmText, cancelText, danger, singleButton = false, success = false, error = false, autoCloseMs = 0}) => new Promise(resolve => {
     const job = () => {
       const backdrop = document.createElement('div');
       backdrop.className = 'modal-backdrop mui-dialog open';
@@ -71,6 +71,14 @@
       text.id = header.id + '-message';
       panel.setAttribute('aria-describedby', text.id);
       content.appendChild(text);
+      if (description) {
+        const hint=document.createElement('p');
+        hint.className='mui-dialog-hint';
+        hint.id=header.id+'-hint';
+        hint.textContent=description;
+        panel.setAttribute('aria-describedby',text.id+' '+hint.id);
+        content.appendChild(hint);
+      }
       let field = null;
       if (input) {
         field = document.createElement(input.groups ? 'select' : 'input');
@@ -168,7 +176,7 @@
 
   window.muiChoose = (message, groups, value, options = {}) => show({
     title: options.title || muiT('dialog.promptTitle'),
-    message, input: {groups, value},
+    message, description: options.description, input: {groups, value},
     confirmText: options.confirmText,
     danger: false,
   });
