@@ -1,6 +1,8 @@
 name: Geo and panel channel selector responsive UI
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/geo-download-channel-20261228]
 permissions:
   contents: read
 jobs:
