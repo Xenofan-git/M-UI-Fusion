@@ -718,6 +718,7 @@
     .modal-backdrop.mui-dialog { z-index: 1500; }
     .mui-dialog-panel { width: min(440px, 100%); }
     .mui-dialog-message { margin: 0; color: var(--text); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+    .mui-dialog-hint { margin:6px 0 0; color:var(--muted); font-size:13px; line-height:1.5; white-space:normal; overflow-wrap:anywhere; }
     .mui-dialog-input { display: block; width: 100%; margin-top: 14px; }
     /* Shared outgoing-channel control: compact selected-label width, native
        option groups, generous click target, and theme-colored chevron. */
@@ -1988,7 +1989,7 @@
           const entries=channels.filter(c=>c.kind===kind).map(c=>({value:c.name,text:c.name}));
           if(entries.length)groups.push({label:muiT(key),options:entries});
         }
-        const channel=await muiChoose(muiT('panelUpdate.channel'),groups,'DIRECT',{title:muiT('topbar.panelUpdate'),confirmText:muiT('panelUpdate.check')});
+        const channel=await muiChoose(muiT('panelUpdate.channel'),groups,'DIRECT',{title:muiT('topbar.panelUpdate'),description:muiT('panelUpdate.channelHint'),confirmText:muiT('panelUpdate.check')});
         if(channel===null)return;
         const info=await api('/api/panel/update?channel='+encodeURIComponent(channel));
         const versionText=muiT('panelUpdate.versions',{current:info.current,latest:info.latest||'—'});
