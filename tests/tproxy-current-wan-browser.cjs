@@ -36,6 +36,19 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert.notEqual(appearance.bg,'rgba(0, 0, 0, 0)');
    if(mode!=='light')assert.equal(appearance.color,appearance.statusColor);
    assert(await active.evaluate(e=>e.classList.contains('is-selected')));
+   // Both compact controls retain the same left edge as ordinary fields.
+   for(const id of ['tproxy-current-wan-value','tproxy-individual-add']){
+    const geometry=await page.locator('#'+id).evaluate(e=>{
+     const rect=e.getBoundingClientRect(),s=getComputedStyle(e),r=document.createRange();
+     r.selectNodeContents(e);
+     const field=document.getElementById('tproxy-port').getBoundingClientRect();
+     return {left:rect.left,fieldLeft:field.left,width:rect.width,fieldWidth:field.width,
+       contentWidth:r.getBoundingClientRect().width+parseFloat(s.paddingLeft)+parseFloat(s.paddingRight)+parseFloat(s.borderLeftWidth)+parseFloat(s.borderRightWidth)};
+    });
+    assert(Math.abs(geometry.left-geometry.fieldLeft)<=1,JSON.stringify({id,theme,width,mode,geometry}));
+    assert(geometry.width<geometry.fieldWidth-10,JSON.stringify({id,theme,width,mode,geometry}));
+    assert(Math.abs(geometry.width-geometry.contentWidth)<=3,JSON.stringify({id,theme,width,mode,geometry}));
+   }
   }
 
   await strategy.selectOption('Auto B'); // unsaved preference must not replace applied status
@@ -53,5 +66,5 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   await page.close();
  }
  }finally{await browser.close();}
- console.log('PASS live WAN selection and orange capsule in all themes, failover/failback, unavailable state, unsaved settings, and locale');
+ console.log('PASS live WAN selection and orange capsule and compact left-aligned controls in all themes, failover/failback, unavailable state, unsaved settings, and locale');
 })().catch(e=>{console.error(e);process.exitCode=1;});

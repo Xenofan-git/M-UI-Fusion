@@ -105,6 +105,12 @@ html[data-theme="dark"] .tproxy-wan-tip,html[data-theme="ultra-dark"] .tproxy-wa
 /* Keep the help badge inline with the selected mode rather than stretching its text to the arrow. */
 #view-tproxy .swift-picker.tproxy-wan-auto .mui-select-value{flex:0 1 auto!important;min-width:0}
 
+/* These two controls size to their own text, not the entire settings column. */
+#view-tproxy .setting-control > #tproxy-current-wan-value,
+#view-tproxy .setting-control > #tproxy-individual-add {
+  width:auto;min-width:0;max-width:100%;flex:0 1 auto;margin-inline:0;
+}
+
 /* A selected WAN uses the same orange capsule as the TProxy status.
    Non-selected/unknown status stays plain, rather than implying an active link. */
 #tproxy-current-wan-value.is-selected {
