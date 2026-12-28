@@ -11,7 +11,7 @@ const css=read('web/color-skins.css');
 const keys=[
  'static/color-skins.css?v=116',
  'static/mihomo-settings.css?v=146',
- 'static/mihomo-settings.js?v=143',
+ 'static/mihomo-settings.js?v=144',
  'static/i18n.js?v=131',
  'static/i18n-locales.js?v=122'
 ];
