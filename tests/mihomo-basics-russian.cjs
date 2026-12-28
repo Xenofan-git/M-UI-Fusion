@@ -13,9 +13,9 @@ const sections=[...form.matchAll(/<details class="basics-section"[^>]*><summary 
 const choices=[...form.matchAll(/<option value="([^"]+)" data-i18n="([^"]+)">([^<]+)<\/option>/g)];
 assert.equal(labels.length,28,'every settings label should have a localization key');
 assert.equal(sections.length,7,'every accordion should have a localization key');
-assert.equal(choices.length,13,'all Mihomo Basic select options must use explicit localization keys');
+assert.equal(choices.length,14,'all Mihomo Basic select options must use explicit localization keys');
 assert.equal(new Set(labels.map(m=>m[1])).size,28,'label targets must remain distinct');
-assert.equal(new Set(choices.map(m=>m[1])).size,13,'select values unchanged');
+assert.equal(new Set(choices.map(m=>m[1])).size,14,'select values unchanged');
 for(const [id,key] of labels.map(m=>[m[1],m[2]])){
  assert.ok(form.includes('id="'+id+'"'),'form control lost '+id);
  assert.ok(key.startsWith('mihomo.basic.'),'missing basic key '+id);
@@ -40,6 +40,8 @@ for(const key of [...labels.map(m=>m[2]),...choices.map(m=>m[2]),...sections.map
  // Technical abbreviations and proper names are intentionally retained.
 }
 const expected={
+ 'geoUpdate.channel':'Использовать канал',
+ 'geoUpdate.channelHint':'По умолчанию Geo-файлы загружаются напрямую (Direct). Если доступ к GitHub ограничен, выберите исходящий канал или балансировщик. Все файлы и контрольные суммы будут загружены через выбранный канал.',
  'mihomo.geofiles':'Geo-файлы',
  'mihomo.geofilesButton':'Обновить Geo-файлы',
  'mihomo.basic.mode':'Режим маршрутизации',
@@ -95,4 +97,4 @@ assert.ok(multi.includes('readablePeerError(peer.error'));
 assert.match(multi,/invalid pairing token/);
 assert.match(multi,/function modalError\(modal,message\).*readablePeerError\(message\)/);
 assert.match(multi,/function error\(message\).*readablePeerError\(message\)/);
-console.log('PASS: 7 Mihomo sections, 28 labels, 13 select options; RU/EN; hover text; peer errors');
+console.log('PASS: 7 Mihomo sections, 28 labels, 14 select options; RU/EN; hover text; peer errors');
