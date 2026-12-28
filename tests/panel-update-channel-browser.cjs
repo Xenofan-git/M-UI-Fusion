@@ -49,7 +49,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   assert.deepEqual(await channel.locator('option').evaluateAll(els=>els.map(e=>e.value)),['DIRECT','Foreign','Node']);
   assert.deepEqual(await channel.locator('optgroup').evaluateAll(els=>els.map(e=>e.label)),['panelUpdate.balancers','panelUpdate.outbounds']);
   const rows=page.locator('#basics-geofiles .basics-row');
-  assert((await rows.nth(1).locator('#geo-update-channel').count())===1);
+  assert((await rows.nth(1).locator('#geo-update-channel').count())===1);assert.equal(await rows.nth(1).locator('label').textContent(),'Использовать канал');
   await channel.selectOption('Foreign');
   const geoButton=page.locator('#update-geofiles'),spinner=page.locator('#geo-update-spinner');
   assert(!await spinner.isVisible());
