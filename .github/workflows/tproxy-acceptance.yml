@@ -37,6 +37,7 @@ jobs:
           echo '0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c  /tmp/mihomo.gz' | sha256sum -c -
           gzip -dc /tmp/mihomo.gz >/tmp/mihomo
           chmod +x /tmp/mihomo
+          MUI_TEST_MIHOMO=/tmp/mihomo go test -v -run TestPanelChannelRealMihomo ./internal/app
           go test -c -o /tmp/tproxy-go-test ./internal/app
           sudo bash tests/tproxy-netns.sh /tmp/tproxy-go-test /tmp/mihomo
           sudo bash tests/tproxy-netns.sh /tmp/tproxy-go-test /tmp/mihomo onearm

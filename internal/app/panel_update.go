@@ -170,7 +170,7 @@ func fetchPanelBuildManifest(ctx context.Context, client *http.Client, asset git
 	return data, nil
 }
 
-func panelPublishedBuild(ctx context.Context, release githubRelease, archive string) (state, published string) {
+func panelPublishedBuild(ctx context.Context, route panelChannelRoute, release githubRelease, archive string) (state, published string) {
 	manifest, verified := panelOfficialMetadata(release, panelBuildManifest)
 	if manifest.Name == "" {
 		return "unknown", ""
@@ -178,14 +178,14 @@ func panelPublishedBuild(ctx context.Context, release githubRelease, archive str
 	if !verified || !strings.HasSuffix(archive, ".tar.gz") {
 		return "unavailable", ""
 	}
-	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	client := route.client(15 * time.Second, func(req *http.Request, via []*http.Request) error {
 		host := req.URL.Hostname()
 		if len(via) >= 5 || req.URL.Scheme != "https" ||
 			(host != "github.com" && host != "release-assets.githubusercontent.com" && host != "objects.githubusercontent.com") {
 			return fmt.Errorf("non-release redirect")
 		}
 		return nil
-	}}
+	})
 	data, err := fetchPanelBuildManifest(ctx, client, manifest)
 	if err != nil {
 		return "unavailable", ""
@@ -197,8 +197,8 @@ func panelPublishedBuild(ctx context.Context, release githubRelease, archive str
 	return "verified", wanted
 }
 
-func panelBuildState(ctx context.Context, release githubRelease, archive string) (state, published string) {
-	status, wanted := panelPublishedBuild(ctx, release, archive)
+func panelBuildState(ctx context.Context, route panelChannelRoute, release githubRelease, archive string) (state, published string) {
+	status, wanted := panelPublishedBuild(ctx, route, release, archive)
 	if status != "verified" {
 		return status, ""
 	}
@@ -252,6 +252,10 @@ func nativePanelBuildReplaceSupported() bool {
 }
 
 func fetchPanelRelease(ctx context.Context) (githubRelease, error) {
+ return fetchPanelReleaseVia(ctx,panelChannelRoute{})
+}
+
+func fetchPanelReleaseVia(ctx context.Context, route panelChannelRoute) (githubRelease, error) {
 	var release githubRelease
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, panelReleaseAPI, nil)
 	if err != nil {
@@ -259,7 +263,10 @@ func fetchPanelRelease(ctx context.Context) (githubRelease, error) {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "M-UI-Fusion/"+appVersion)
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := route.client(20*time.Second,func(req *http.Request,via []*http.Request)error{
+ if len(via)>=5||req.URL.Scheme!="https"||req.URL.Hostname()!="api.github.com"{return fmt.Errorf("non-release redirect")}
+ return nil
+})
 	resp, err := client.Do(req)
 	if err != nil {
 		return release, fmt.Errorf("GitHub release check failed")
@@ -372,6 +379,13 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+ // Channel inventory is local only, and must work even when GitHub is blocked.
+ if r.Method==http.MethodGet && r.URL.Query().Get("channels")=="1"{
+  channels:=panelChannels(nil)
+  if a.manager!=nil&&!dockerPanelRuntime()&&nativePanelUpdateSupported(r.Context()){channels=panelChannels(a.manager.outboundsSnapshot())}
+  writeJSON(w,http.StatusOK,apiResponse{OK:true,Data:map[string]any{"channels":channels}})
+  return
+ }
 	// Never look up or invoke native systemd jobs from a Docker container.
 	if dockerPanelRuntime() {
 		handleDockerPanelUpdate(w, r)
@@ -405,6 +419,7 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		Tag          string `json:"tag"`
 		ReplaceBuild bool   `json:"replaceBuild"`
 		BinarySHA256 string `json:"binarySHA256"`
+  Channel string `json:"channel"`
 	}
 	if r.Method == http.MethodPost {
 		if !panelUpdateRequestAllowed(r) {
@@ -416,17 +431,30 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 			fail(http.StatusBadRequest, "Select a newer release or explicitly confirm a same-version build replacement")
 			return
 		}
-		panelUpdateMu.Lock()
-		defer panelUpdateMu.Unlock()
-	}
-	release, err := fetchPanelRelease(r.Context())
+	} else {
+  input.Channel=r.URL.Query().Get("channel")
+ }
+ // Serialize local checks and updater start; progress polling alone bypasses the lock.
+ panelUpdateMu.Lock()
+ defer panelUpdateMu.Unlock()
+ if len(input.Channel)>256 {fail(http.StatusBadRequest,"Invalid update channel");return}
+ native:=nativePanelUpdateSupported(r.Context())
+ if native&&panelUpdateJob(r.Context())=="running"{
+  if r.Method==http.MethodPost{fail(http.StatusConflict,"An update is already running");return}
+  writeJSON(w,http.StatusOK,apiResponse{OK:true,Data:map[string]any{"job":"running","current":appVersion}})
+  return
+ }
+ route,err:=a.startPanelChannel(r.Context(),input.Channel)
+ if err!=nil{fail(http.StatusBadGateway,err.Error());return}
+ retained:=false
+ defer func(){if !retained{route.stop()}}()
+ release, err := fetchPanelReleaseVia(r.Context(),route)
 	if err != nil {
 		fail(http.StatusBadGateway, err.Error())
 		return
 	}
 	_, comparable := panelVersion(appVersion)
 	newer := newerPanelVersion(appVersion, release.TagName)
-	native := nativePanelUpdateSupported(r.Context())
 	job := "unavailable"
 	if native {
 		job = panelUpdateJob(r.Context())
@@ -439,10 +467,10 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 	_, verifiedInstaller := panelOfficialMetadata(release, "install.sh")
 	bindable := ready && verifiedInstaller && nativePanelBuildReplaceSupported()
 	if keepPanelBuildTag(appVersion, release.TagName, true) && ready {
-		buildState, published = panelBuildState(r.Context(), release, archive)
+		buildState, published = panelBuildState(r.Context(), route, release, archive)
 		canReplace = bindable && (buildState == "different" || buildState == "unknown")
 	} else if newer && bindable {
-		_, published = panelPublishedBuild(r.Context(), release, archive)
+		_, published = panelPublishedBuild(r.Context(), route, release, archive)
 	}
 	if r.Method == http.MethodGet {
 		writeJSON(w, http.StatusOK, apiResponse{OK: true, Data: map[string]any{
@@ -481,11 +509,18 @@ func (a *App) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		args = append(args, "--setenv=MUI_EXPECTED_BINARY_SHA256="+published)
 	}
+ args=append(args,route.updateEnvArgs()...)
+ if route.unit!=""{
+  // Downloads are staged before the panel service stops. Keep this private
+  // proxy alive for the independent updater and clean it on success/failure.
+  args=append(args,"--property=ExecStartPost=-/usr/bin/systemctl stop "+route.unit,"--property=ExecStopPost=-/usr/bin/systemctl stop "+route.unit)
+ }
 	args = append(args, "/usr/local/m-ui/m-ui.sh", "update", "--version", release.TagName)
 	err = exec.CommandContext(ctx, "systemd-run", args...).Run()
 	if err != nil {
 		fail(http.StatusConflict, "Could not start update (possibly already running); check journalctl -u m-ui-panel-update")
 		return
 	}
+ retained=route.unit!=""
 	writeJSON(w, http.StatusAccepted, apiResponse{OK: true})
 }

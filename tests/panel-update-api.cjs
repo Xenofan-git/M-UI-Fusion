@@ -27,7 +27,7 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
   const handler=html.slice(html.indexOf("    const panelUpdateStateKey="),html.indexOf("    $('#sider-trigger').onclick="));
   const tag='v1.0.0', sha='a'.repeat(64), id='0a'.repeat(16);
   const storage=new Map(), calls=[], results=[];
-  let info, answer=true, postError;
+  let info, answer=true, postError, chosen="DIRECT";
   function makePage(){
     const nodes=new Map();
     function node(selector){
@@ -40,6 +40,7 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
       crypto:{getRandomValues:b=>{b.fill(10);return b;}},
       AbortSignal, clearTimeout(){}, setTimeout(){return 1;},
       muiT:k=>k,
+      muiChoose:async(message,groups,value)=>{assert.equal(value,'DIRECT');assert.equal(groups[0].options[0].value,'DIRECT');return chosen;},
       toast:(...args)=>calls.push(['toast',...args]),
       muiAlert:async(...args)=>{calls.push(['alert',...args]);},
       muiConfirm:async(...args)=>{calls.push(['confirm',...args]);return answer;},
@@ -50,6 +51,7 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
           if(postError)throw postError;
           return {};
         }
+        if(path.includes('?channels='))return {channels:[{name:'DIRECT',kind:'direct'},{name:'Foreign',kind:'group'},{name:'Node',kind:'proxy'}]};
         if(path.includes('?progress=')){
           calls.push(['poll',path]);
           const result=results.shift()||{job:'waiting'};
@@ -68,6 +70,8 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
   const click=async(i)=>{calls.length=0;info={...base,...i};await page.button.onclick();};
   const request=()=>calls.find(c=>c[0]==='install')?.[1];
   const pending=()=>JSON.parse(storage.get('mui-panel-update:/panel/')||'null');
+  chosen=null;await click({buildState:'same'});assert.equal(calls.length,0);
+  chosen='DIRECT';
   await click({buildState:'same'});
   assert.equal(calls[0][0],'alert'); assert.match(calls[0][1],/sameBuild/);
   assert(!request());
@@ -75,7 +79,7 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
   assert(!request());assert.equal(pending(),null);
   answer=true;results.push({job:'running'});await click(different);
   assert.match(calls[0][1],/confirmDifferentBuild/);
-  assert.deepEqual(request(),{tag,jobID:id,binarySHA256:sha,replaceBuild:true});
+  assert.deepEqual(request(),{tag,jobID:id,binarySHA256:sha,channel:"DIRECT",replaceBuild:true});
   assert.equal(page.state(),'running');assert(page.button.disabled);assert.equal(pending().sha,sha);
   assert(calls.some(c=>c[0]==='poll'&&c[1].endsWith('?progress='+id)));
   results.push(new TypeError('network temporarily unavailable'));
@@ -97,7 +101,7 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
   assert.equal(page.state(),'running','matching digest alone cannot report success');
   results.push({job:'failed'});await page.ui.pollPanelUpdate();assert.equal(page.state(),'failed');
   results.push({job:'succeeded',current:tag,currentBinarySHA256:sha});await click({buildState:'unknown',canReplace:true});
-  assert.match(calls[0][1],/confirmUnknownBuild/);assert.deepEqual(request(),{tag,jobID:id,binarySHA256:'',replaceBuild:true});
+  assert.match(calls[0][1],/confirmUnknownBuild/);assert.deepEqual(request(),{tag,jobID:id,binarySHA256:'',channel:'DIRECT',replaceBuild:true});
   assert.equal(page.state(),'unverified','legacy update needs a confirmed digest for success');
   postError=auth;await click(different);
   assert.equal(pending(),null,'a rejected initial POST must not leave a pending job');
@@ -112,7 +116,9 @@ function json(status,d){return{status,ok:status>=200&&status<300,redirected:fals
   assert.match(calls[0][1],/panelUpdate.manual/);assert(!request());
   answer=true;results.push({job:'succeeded',current:'v1.0.1',currentBinarySHA256:sha});
   await click({latest:'v1.0.1',newer:true,canInstall:true,binarySHA256:sha});
-  assert.deepEqual(request(),{tag:'v1.0.1',jobID:id,binarySHA256:sha});assert.equal(page.state(),'succeeded');
+  assert.deepEqual(request(),{tag:'v1.0.1',jobID:id,binarySHA256:sha,channel:'DIRECT'});assert.equal(page.state(),'succeeded');
+  chosen='Foreign';results.push({job:'succeeded',current:tag,currentBinarySHA256:sha});await click(different);
+  assert.equal(request().channel,'Foreign');chosen='DIRECT';
   await click({updateMode:'docker',dockerStatus:'available',...different,canInstall:true});
   assert.equal(calls[0][0],'confirm');
   assert.match(calls[0][1],/dockerAvailable/);

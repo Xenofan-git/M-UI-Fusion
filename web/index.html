@@ -1021,7 +1021,7 @@
 <body>
   <script src="static/icons-lucide.js" data-ui-only="shadcn"></script><script src="static/icons-material.js" data-ui-only="md3"></script><script src="static/sf-symbols.js"></script>
   <script src="static/i18n-locales.js?v=122"></script>
-  <script src="static/i18n.js?v=131"></script>
+  <script src="static/i18n.js?v=132"></script>
   <div class="ambient-backdrop" aria-hidden="true">
     <div class="aurora-orb orb-1"></div>
     <div class="aurora-orb orb-2"></div>
@@ -1140,6 +1140,10 @@
                       <div class="basics-row"><div><label for="basics-blockDomains-input" data-i18n="mihomo.basic.blockDomains-input">Block Domains</label><p>域名后缀、full:完整域名、keyword:关键词或 geosite:分类。</p></div><div class="basics-control"><div class="basics-tags" data-basics-tags="blockDomains"><div data-tag-items></div><input id="basics-blockDomains-input" data-basics-list="blockDomains" list="basics-domain-options" placeholder="example.com / geosite:category-ads-all"></div></div></div>
                       <div class="basics-row"><div><label for="basics-ipv4Domains-input" data-i18n="mihomo.basic.ipv4Domains-input">IPv4 Routing</label><p>匹配的域名使用节点本机 IPv4 出口；优先级低于阻断规则。</p></div><div class="basics-control"><div class="basics-tags" data-basics-tags="ipv4Domains"><div data-tag-items></div><input id="basics-ipv4Domains-input" data-basics-list="ipv4Domains" list="basics-service-options" placeholder="example.com / geosite:netflix"></div></div></div>
                       <div class="basics-row"><div><label for="basics-warpDomains-input" data-i18n="mihomo.basic.warpDomains-input">WARP Routing</label><p>匹配域名通过 WARP 出站；优先级低于阻断和 IPv4 Routing。</p></div><div class="basics-control"><button class="mihomo-tool" id="basics-warp" type="button"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-cloud"></use></svg><span>WARP</span></button><div class="basics-tags" data-basics-tags="warpDomains" hidden><div data-tag-items></div><input id="basics-warpDomains-input" data-basics-list="warpDomains" list="basics-service-options" placeholder="example.com / geosite:google"></div></div></div>
+                    </div></details>
+                    <details class="basics-section" id="basics-geofiles"><summary data-i18n="mihomo.geofiles">Geo-файлы</summary><div class="basics-section-body">
+                      <div class="basics-row"><div><label data-i18n="mihomo.geofilesSource">Источник Geo-файлов</label><p data-i18n="mihomo.geofilesFallback">Резервная загрузка через jsDelivr из того же репозитория.</p></div><div class="basics-control"><a href="https://github.com/MetaCubeX/meta-rules-dat/releases/tag/latest" target="_blank" rel="noopener noreferrer">MetaCubeX/meta-rules-dat</a></div></div>
+                      <div class="basics-row"><div><label data-i18n="mihomo.geofilesUpdate">Обновление Geo-файлов</label><p>GeoIP.dat, GeoSite.dat, geoip.metadb</p></div><div class="basics-control"><button type="button" class="outline-btn" id="update-geofiles" data-i18n="mihomo.geofilesButton">Обновить</button></div></div>
                     </div></details>
                     <details class="basics-section"><summary data-i18n="mihomo.secReset">Reset to Default</summary><div class="basics-reset"><button class="danger-btn" id="basics-reset" type="button">Reset to Default</button></div></details>
                   </div>
@@ -1277,7 +1281,7 @@
     </section>
   </div>
   <div class="inbound-popover" id="inbound-popover"></div>
-  <div class="modal-backdrop" id="version-modal"><section class="modal-panel narrow"><header class="modal-titlebar"><span>Mihomo Version</span><button class="modal-close" data-close-modal><svg class="sf-symbol" aria-hidden="true"><use href="#sf-close"></use></svg></button></header><div class="modal-content"><div class="version-warning"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-warning"></use></svg><span>切换版本会先停止核心，并备份当前 Mihomo。旧版本可能不兼容现有配置，请谨慎选择。</div><div class="release-list" id="release-list"><div class="loading-line">正在从 GitHub 获取版本…</div></div><div style="height:14px"></div><div class="maintenance-row"><div><strong>Geofiles</strong><p>更新 GeoIP.dat、GeoSite.dat 和 geoip.metadb</p></div><button class="circle-action" id="update-geofiles" title="更新 Geofile"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-reload"></use></svg></button></div></div></section></div>
+  <div class="modal-backdrop" id="version-modal"><section class="modal-panel narrow"><header class="modal-titlebar"><span>Mihomo Version</span><button class="modal-close" data-close-modal><svg class="sf-symbol" aria-hidden="true"><use href="#sf-close"></use></svg></button></header><div class="modal-content"><div class="version-warning"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-warning"></use></svg><span>切换版本会先停止核心，并备份当前 Mihomo。旧版本可能不兼容现有配置，请谨慎选择。</div><div class="release-list" id="release-list"><div class="loading-line">正在从 GitHub 获取版本…</div></div></div></section></div>
 
   <div class="modal-backdrop" id="logs-modal"><section class="modal-panel"><header class="modal-titlebar"><span>Logs</span><div><button class="icon-btn" id="refresh-modal-logs" title="刷新"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-reload"></use></svg></button><button class="modal-close" data-close-modal><svg class="sf-symbol" aria-hidden="true"><use href="#sf-close"></use></svg></button></div></header><div class="modal-content"><div class="modal-log" id="modal-log-content">暂无日志</div></div><footer class="modal-footer"><a class="outline-btn" href="api/logs/download" download="mihomo.log" data-i18n-multi="modal.downloadLogs"><svg class="sf-symbol" aria-hidden="true"><use href="#sf-download"></use></svg> 下载日志</a></footer></section></div>
 
@@ -1890,7 +1894,16 @@
       if(button.disabled)return;
       button.disabled=true;
       try{
-        const info=await api('/api/panel/update');
+        const inventory=await api('/api/panel/update?channels=1');
+        const channels=Array.isArray(inventory.channels)?inventory.channels:[];
+        const groups=[{options:[{value:'DIRECT',text:muiT('panelUpdate.direct')}]}];
+        for(const [kind,key] of [['group','panelUpdate.balancers'],['proxy','panelUpdate.outbounds']]){
+          const entries=channels.filter(c=>c.kind===kind).map(c=>({value:c.name,text:c.name}));
+          if(entries.length)groups.push({label:muiT(key),options:entries});
+        }
+        const channel=await muiChoose(muiT('panelUpdate.channel'),groups,'DIRECT',{title:muiT('topbar.panelUpdate'),confirmText:muiT('panelUpdate.check')});
+        if(channel===null)return;
+        const info=await api('/api/panel/update?channel='+encodeURIComponent(channel));
         const versionText=muiT('panelUpdate.versions',{current:info.current,latest:info.latest||'—'});
         if(info.updateMode==='docker'){
           const title=muiT('topbar.panelUpdate');
@@ -1923,12 +1936,12 @@
         if(!await muiConfirm(versionText+'\n'+muiT(confirmKey),{title,confirmText:title,danger:true}))return;
         const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
         const sha=info.binarySHA256||'';
-        const request={tag:info.latest,jobID:id,binarySHA256:sha};
+        const request={tag:info.latest,jobID:id,binarySHA256:sha,channel};
         if(replacing)request.replaceBuild=true;
         rememberPanelUpdate({id,tag:info.latest,sha,deadline:Date.now()+12*60*1000});
         showPanelUpdateProgress('panelUpdate.progressRunning',true);
         try{
-          await api('/api/panel/update',{method:'POST',headers:{'X-MUI-Panel-Update':'1'},body:JSON.stringify(request),signal:AbortSignal.timeout(30000)});
+          await api('/api/panel/update',{method:'POST',headers:{'X-MUI-Panel-Update':'1'},body:JSON.stringify(request),signal:AbortSignal.timeout(60000)});
         }catch(error){
           if(error.status===401){rememberPanelUpdate(null);return;}
           if(error.status>=400){
@@ -2154,6 +2167,6 @@
   <script src="static/sub-templates.js"></script>
   <script src="static/country-flags.js"></script>
   <script src="static/outbound-subscriptions.js?v=122"></script>
-  <script src="static/dialog.js?v=4"></script><script src="static/client-schedule.js"></script><script src="static/xray-import.js"></script>
+  <script src="static/dialog.js?v=5"></script><script src="static/client-schedule.js"></script><script src="static/xray-import.js"></script>
 </body>
 </html>

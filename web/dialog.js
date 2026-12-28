@@ -53,8 +53,20 @@
       content.appendChild(text);
       let field = null;
       if (input) {
-        field = document.createElement('input');
+        field = document.createElement(input.groups ? 'select' : 'input');
         field.className = 'mui-dialog-input';
+        if(input.groups){
+          field.setAttribute('data-no-swift-picker','');
+          for(const group of input.groups){
+            const parent=group.label?document.createElement('optgroup'):field;
+            if(group.label)parent.label=group.label;
+            for(const entry of group.options||[]){
+              const option=document.createElement('option');
+              option.value=entry.value;option.textContent=entry.text;parent.appendChild(option);
+            }
+            if(parent!==field)field.appendChild(parent);
+          }
+        }
         field.value = input.value ?? '';
         field.spellcheck = false;
         field.setAttribute('aria-label', message);
@@ -101,7 +113,7 @@
       document.body.appendChild(backdrop);
       active = backdrop;
       requestAnimationFrame(() => {
-        if (field) { field.focus(); field.select(); }
+        if (field) { field.focus(); field.select?.(); }
         else (danger && !singleButton ? cancel : ok).focus();
       });
     };
@@ -123,6 +135,13 @@
     confirmText: options.confirmText || muiT('common.close'),
     singleButton: true,
     success: !!options.success,
+  });
+
+  window.muiChoose = (message, groups, value, options = {}) => show({
+    title: options.title || muiT('dialog.promptTitle'),
+    message, input: {groups, value},
+    confirmText: options.confirmText,
+    danger: false,
   });
 
   window.muiPrompt = (message, value = '', options = {}) => show({
