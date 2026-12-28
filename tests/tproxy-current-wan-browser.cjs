@@ -5,11 +5,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const section=html.slice(html.indexOf('<section class="view" id="view-tproxy">'),html.indexOf('<section class="view" id="view-settings">')).replace('class="view"','class="view active"');
  assert(section.indexOf('id="tproxy-outbound"')<section.indexOf('id="tproxy-current-wan-label"'));
  assert(section.indexOf('id="tproxy-current-wan-label"')<section.indexOf('id="tproxy-port-label"'));
+ const styles=[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>|<link\b[^>]*rel="stylesheet"[^>]*href="static\/([^"?]+)[^"]*"[^>]*>/gi)].map(m=>'<style>'+(m[1]!==undefined?m[1]:fs.readFileSync('web/'+m[2],'utf8'))+'</style>').join('');
  const browser=await chromium.launch({executablePath:process.env.MUI_CHROME||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  try{
- for(const width of [390,1440]){
+ for(const theme of ['liquid','md3','shadcn'])for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:900}});
-  await page.setContent('<span id="tproxy-nav-label"></span><div id="crumb"></div>'+section);
+  await page.setContent('<html data-ui-theme="'+theme+'"><head>'+styles+'</head><body><span id="tproxy-nav-label"></span><div id="crumb"></div>'+section+'</body></html>');
   await page.addScriptTag({content:`
    window.lang='ru';window.muiGetAppliedLang=()=>window.lang;
    window.setInterval=(fn,ms)=>{window.tick=fn;return 1;};
@@ -24,6 +25,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   await page.addScriptTag({content:fs.readFileSync('web/tproxy.js','utf8')});
   const active=page.locator('#tproxy-current-wan-value'),strategy=page.locator('#tproxy-outbound');
   await active.filter({hasText:'eth0'}).waitFor();
+  for(const mode of ['light','dark','ultra-dark']){
+   await page.evaluate(mode=>{document.documentElement.dataset.theme=mode;document.body.classList.toggle('dark',mode!=='light');document.documentElement.classList.toggle('dark',mode!=='light');},mode);
+   const appearance=await active.evaluate(e=>{
+    const s=getComputedStyle(e),status=getComputedStyle(document.getElementById('tproxy-status'));
+    return {color:s.color,border:s.borderTopWidth,borderColor:s.borderTopColor,radius:s.borderTopLeftRadius,bg:s.backgroundColor,statusColor:status.color};
+   });
+   assert.equal(appearance.border,'1px');assert(parseFloat(appearance.radius)>7);
+   assert.notEqual(appearance.bg,'rgba(0, 0, 0, 0)');
+   if(mode!=='light')assert.equal(appearance.color,appearance.statusColor);
+   assert(await active.evaluate(e=>e.classList.contains('is-selected')));
+  }
+
   await strategy.selectOption('Auto B'); // unsaved preference must not replace applied status
   await page.evaluate(async()=>{window.current={interface:'eth1',status:'selected'};await window.tick();});
   assert.equal(await active.textContent(),'eth1');assert.equal(await strategy.inputValue(),'Auto B');
@@ -31,6 +44,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   assert.equal(await active.textContent(),'eth0');
   await page.evaluate(async()=>{window.fail=true;await window.tick();});
   assert.equal(await active.textContent(),'Не определён');
+  assert.equal(await active.evaluate(e=>e.classList.contains('is-selected')),false);
   await page.evaluate(()=>{window.lang='en';window.dispatchEvent(new Event('mui-langchange'));});
   assert.equal(await active.textContent(),'Unavailable');
   assert.equal(await page.locator('#tproxy-current-wan-label').textContent(),'Current outgoing interface:');
@@ -38,5 +52,5 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   await page.close();
  }
  }finally{await browser.close();}
- console.log('PASS live WAN selection, failover/failback, unavailable state, unsaved settings, and locale');
+ console.log('PASS live WAN selection and orange capsule in all themes, failover/failback, unavailable state, unsaved settings, and locale');
 })().catch(e=>{console.error(e);process.exitCode=1;});

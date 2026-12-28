@@ -15,6 +15,7 @@
       current?.status==="disabled"?tr("TProxy выключен","TProxy disabled"):
       current?.status==="unmapped"?tr("Не настроен","Not configured"):
       current?.status==="unavailable"?tr("Не определён","Unavailable"):"—";
+    value.classList.toggle("is-selected",current?.status==="selected"&&!!current.interface);
     if(value.textContent!==label)value.textContent=label;
   }
   async function pollCurrentWAN() {

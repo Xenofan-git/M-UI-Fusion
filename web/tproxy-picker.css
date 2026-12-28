@@ -104,3 +104,17 @@ html[data-theme="dark"] .tproxy-wan-tip,html[data-theme="ultra-dark"] .tproxy-wa
 
 /* Keep the help badge inline with the selected mode rather than stretching its text to the arrow. */
 #view-tproxy .swift-picker.tproxy-wan-auto .mui-select-value{flex:0 1 auto!important;min-width:0}
+
+/* A selected WAN uses the same orange capsule as the TProxy status.
+   Non-selected/unknown status stays plain, rather than implying an active link. */
+#tproxy-current-wan-value.is-selected {
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:6px 14px;border:1px solid rgba(255,149,0,.25);
+  border-radius:var(--radius-pill,999px);
+  color:var(--tag-orange-color,#9a4b00);background:rgba(255,149,0,.12);
+  font-size:13px;font-weight:600;line-height:1.4;white-space:nowrap;
+}
+html[data-ui-theme="liquid"]:not([data-theme="dark"]):not([data-theme="ultra-dark"]) #tproxy-current-wan-value.is-selected {color:#9a4b00;}
+html[data-theme="dark"] #tproxy-current-wan-value.is-selected,
+html[data-theme="ultra-dark"] #tproxy-current-wan-value.is-selected,
+body.dark #tproxy-current-wan-value.is-selected {color:var(--orange,#ff9f0a);}
