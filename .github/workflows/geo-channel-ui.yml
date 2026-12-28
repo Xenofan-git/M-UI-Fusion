@@ -1,0 +1,13 @@
+name: Geo and panel channel selector responsive UI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock playwright-core
+      - run: MUI_CHROME="$(command -v google-chrome || command -v chromium)" node tests/panel-update-channel-browser.cjs

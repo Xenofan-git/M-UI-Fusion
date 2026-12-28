@@ -24,8 +24,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   assert.deepEqual(await select.locator('option').evaluateAll(els=>els.map(e=>e.value)),['DIRECT','Foreign','Node']);
   assert.deepEqual(await select.locator('optgroup').evaluateAll(els=>els.map(e=>e.label)),['Балансировщики','Исходящие']);
   assert((await page.locator('.mui-dialog-hint').textContent()).includes('GitHub'));
-  const directBounds=await select.boundingBox();
-  assert(directBounds.height>=42&&directBounds.width<240);
+  const directBounds=await select.evaluate(e=>({width:e.offsetWidth,height:e.offsetHeight,wrapperWidth:e.parentElement.offsetWidth,wrapperHeight:e.parentElement.offsetHeight,position:getComputedStyle(e).position}));
+  assert(directBounds.height>=42&&directBounds.width<240,JSON.stringify({theme,mode,width,directBounds}));
   const styled=await select.evaluate(e=>({font:getComputedStyle(e).fontSize,appearance:getComputedStyle(e).appearance,arrow:getComputedStyle(e.parentElement,'::after').borderRightWidth}));
   assert.equal(styled.font,'16px');assert.equal(styled.appearance,'none');assert.equal(styled.arrow,'2px');
   await select.selectOption('Node');const wideBounds=await select.boundingBox();assert(wideBounds.width>directBounds.width&&wideBounds.x+wideBounds.width<=width+1);
@@ -51,7 +51,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   });
   await page.evaluate(()=>window.refreshGeoChannels());
   const channel=page.locator('#geo-update-channel');
-  assert.equal(await channel.inputValue(),'DIRECT');assert.equal(await channel.evaluate(e=>getComputedStyle(e).appearance),'none');assert((await channel.boundingBox()).height>=42);
+  assert.equal(await channel.inputValue(),'DIRECT');assert.equal(await channel.evaluate(e=>getComputedStyle(e).appearance),'none');assert((await channel.evaluate(e=>e.offsetHeight))>=42);
   assert.deepEqual(await channel.locator('option').evaluateAll(els=>els.map(e=>e.value)),['DIRECT','Foreign','Node']);
   assert.deepEqual(await channel.locator('optgroup').evaluateAll(els=>els.map(e=>e.label)),['panelUpdate.balancers','panelUpdate.outbounds']);
   const rows=page.locator('#basics-geofiles .basics-row');
