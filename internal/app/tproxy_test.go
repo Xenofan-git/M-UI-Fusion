@@ -212,3 +212,33 @@ func TestTProxyIndividualMACRoutes(t *testing.T){
  s.Inbounds=append(s.Inbounds,Inbound{Name:"collision",Type:"http",Enabled:true,Listen:"127.0.0.1",Port:tproxyClientPort(collision.IndividualRoutes[0].MAC),Proxy:"local"})
  if _,err=renderStateConfig(s);err==nil{t.Fatal("accepted inbound port collision")}
 }
+
+
+func TestTProxyCurrentWANStatus(t *testing.T) {
+ c := TProxySettings{Enabled:true, Outbound:"auto", WANOptions:[]TProxyWANOption{
+  {Interface:"eth0", Mode:"manual", Outbound:"first"},
+  {Interface:"eth1", Mode:"manual", Outbound:"second"},
+  {Interface:"eth0", Mode:"auto-primary", Outbound:"auto"},
+ }}
+ for _, tc := range []struct{ member, want, status string }{
+  {"first","eth0","selected"},{"second","eth1","selected"},{"first","eth0","selected"},{"unknown","","unavailable"},
+ } {
+  got := tproxyCurrentWANStatus(c,func(path string)(any,error){
+   if path!="/proxies/auto"{ t.Fatalf("unexpected path %s",path) }
+   return map[string]any{"now":tc.member},nil
+  })
+  if got.Interface!=tc.want||got.Status!=tc.status{t.Fatalf("%+v: %+v",tc,got)}
+ }
+ c.Outbound="second"
+ got:=tproxyCurrentWANStatus(c,func(path string)(any,error){
+  if path!="/proxies/second"{t.Fatalf("unexpected path %s",path)}
+  return map[string]any{},nil
+ })
+ if got.Interface!="eth1"||got.Status!="selected"{t.Fatalf("manual: %+v",got)}
+ c.Enabled=false
+ got=tproxyCurrentWANStatus(c,func(string)(any,error){t.Fatal("disabled must not query core");return nil,nil})
+ if got.Status!="disabled"||got.Interface!=""{t.Fatalf("disabled: %+v",got)}
+ c.Enabled=true;c.Outbound="missing"
+ got=tproxyCurrentWANStatus(c,func(string)(any,error){t.Fatal("unmapped must not query core");return nil,nil})
+ if got.Status!="unmapped"||got.Interface!=""{t.Fatalf("unmapped: %+v",got)}
+}

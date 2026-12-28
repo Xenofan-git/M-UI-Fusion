@@ -75,6 +75,7 @@ type tproxyView struct {
 	Active          bool            `json:"active"`
 	Port            int             `json:"port"`
 	Reason          string          `json:"reason,omitempty"`
+ CurrentWAN tproxyWANStatus `json:"currentWAN"`
 }
 
 var tproxyIfacePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$`)
@@ -376,7 +377,7 @@ func (m *CoreManager) tproxySnapshot() TProxySettings {
 
 func (m *CoreManager) tproxyStatus() tproxyView {
 	c := m.tproxySnapshot()
-	v := tproxyView{Config: c, Port: tproxyPort, Networks: []tproxyNetwork{}, Clients: []tproxyClient{}}
+	v := tproxyView{Config: c, Port: tproxyPort, Networks: []tproxyNetwork{}, Clients: []tproxyClient{}, CurrentWAN: tproxyWANStatus{Status: "unavailable"}}
 	if err := tproxySupported(); err != nil {
 		v.Reason = err.Error()
 		return v
@@ -416,6 +417,7 @@ func (m *CoreManager) tproxyStatus() tproxyView {
 			v.Active = true
 		}
 	}
+	if !c.Enabled || v.Active { v.CurrentWAN = tproxyCurrentWANStatus(c, m.coreGet) }
 	return v
 }
 
@@ -593,6 +595,30 @@ func selectedTProxyWAN(c TProxySettings) TProxyWANOption {
  for _,o:=range c.WANOptions {if o.Outbound==c.Outbound{return o}}
  return TProxyWANOption{}
 }
+// This is the live selection of the applied WAN mode, not the preferred interface.
+type tproxyWANStatus struct {
+ Interface string `json:"interface,omitempty"`
+ Status string `json:"status"`
+}
+
+func tproxyCurrentWANStatus(c TProxySettings, get func(string) (any, error)) tproxyWANStatus {
+ if !c.Enabled { return tproxyWANStatus{Status:"disabled"} }
+ o := selectedTProxyWAN(c)
+ if o.Outbound == "" { return tproxyWANStatus{Status:"unmapped"} }
+ raw, err := get("/proxies/" + url.PathEscape(o.Outbound))
+ if err != nil { return tproxyWANStatus{Status:"unavailable"} }
+ group, ok := raw.(map[string]any)
+ if !ok { return tproxyWANStatus{Status:"unavailable"} }
+ if o.Mode == "manual" { return tproxyWANStatus{Interface:o.Interface, Status:"selected"} }
+ if o.Mode == "auto-primary" {
+  member, _ := group["now"].(string)
+  for _, opt := range c.WANOptions {
+   if opt.Mode == "manual" && opt.Outbound == member { return tproxyWANStatus{Interface:opt.Interface, Status:"selected"} }
+  }
+ }
+ return tproxyWANStatus{Status:"unavailable"}
+}
+
 func (m *CoreManager) syncTProxyWAN(c TProxySettings) error {
  o:=selectedTProxyWAN(c)
  if !c.Enabled || o.Mode!="auto-primary" || (len(o.RuleTargets)==0&&len(activeTProxyClientRoutes(c))==0){return nil}
@@ -658,6 +684,12 @@ func (m *CoreManager) monitorTProxy() {
 func (a *App) handleTProxy(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+  // Lightweight read-only poll: no nftables/process/network reconciliation.
+  if r.URL.Query().Get("wanStatus") == "1" {
+   w.Header().Set("Cache-Control", "no-store")
+   writeJSON(w, http.StatusOK, apiResponse{OK:true, Data:tproxyCurrentWANStatus(a.manager.tproxySnapshot(), a.manager.coreGet)})
+   return
+  }
 		v := a.manager.tproxyStatus()
 		if iface := r.URL.Query().Get("interface"); iface != "" && (slices.ContainsFunc(v.Networks, func(n tproxyNetwork) bool { return n.Interface == iface }) || slices.ContainsFunc(v.OneArmNetworks, func(n tproxyNetwork) bool { return n.Interface == iface })) {
 			v.Clients = tproxyClients(iface)

@@ -5,6 +5,28 @@
   const tr = (r, e) => ru() ? r : e;
   const currentWAN="@MUI-TPROXY-CURRENT-WAN";
   let view = null, busy = false, loadFailed = false, chosen = new Set(), loadedNetwork = null, networkChoices = [], individualRoutes = [], hadIndividualRoutes = false, openIndividualPicker = null;
+  let wanPollPending = false;
+  function renderCurrentWAN() {
+    const row=el("current-wan-row"), value=el("current-wan-value");
+    if(!row||!value)return;
+    el("current-wan-label").textContent=tr("Текущий исходящий интерфейс:","Current outgoing interface:");
+    const current=view?.currentWAN;
+    const label=current?.status==="selected"&&current.interface?current.interface:
+      current?.status==="disabled"?tr("TProxy выключен","TProxy disabled"):
+      current?.status==="unmapped"?tr("Не настроен","Not configured"):
+      current?.status==="unavailable"?tr("Не определён","Unavailable"):"—";
+    if(value.textContent!==label)value.textContent=label;
+  }
+  async function pollCurrentWAN() {
+    if(wanPollPending||busy||loadFailed||document.hidden||!view?.config?.enabled||!document.getElementById("view-tproxy")?.classList.contains("active"))return;
+    const previous=view;wanPollPending=true;
+    try {
+      const current=await fetchAPI({}, "?wanStatus=1");
+      if(view===previous&&!busy){view.currentWAN=current;renderCurrentWAN();}
+    } catch(e) {
+      if(view===previous&&!busy){view.currentWAN={status:"unavailable"};renderCurrentWAN();}
+    } finally{wanPollPending=false;}
+  }
   function labels() {
     el("nav-label").textContent=tr("Настройки TProxy","TProxy Settings");
     if(document.getElementById("view-tproxy")?.classList.contains("active")) document.getElementById("crumb").textContent=el("nav-label").textContent;
@@ -33,6 +55,7 @@
 
     el("scope").options[0].textContent=tr("Все клиенты","All clients");
     el("scope").options[1].textContent=tr("Выбранные клиенты","Selected clients");
+    renderCurrentWAN();
   }
   function status(message) {el("status").textContent = message;}
   function actionButtons() {
@@ -271,6 +294,7 @@
       render(v);
     } catch(e){
       loadFailed=true;
+      if(view){view.currentWAN={status:"unavailable"};renderCurrentWAN();}
       status(tr("Не удалось загрузить настройки TProxy. Нажмите «Обновить». ","Could not load TProxy settings. Click Refresh. ")+(e?.message||""));
     }
     finally{busy=false;actionButtons();}
@@ -309,6 +333,7 @@
     else if(!busy&&!loadFailed){status(tr("Откройте вкладку или нажмите «Обновить» для загрузки настроек.","Open this tab or click Refresh to load settings."));actionButtons();}
   });
   window.MUITProxy={load};
+  setInterval(pollCurrentWAN,5000);
   labels();
   actionButtons();
   // Navigation can happen before this later script has finished loading.

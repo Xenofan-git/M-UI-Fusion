@@ -168,3 +168,9 @@ Each automatic WAN's ruleTargets must reference existing select groups
 whose members match those manual rule targets in the WAN's priority order.
 See the isolated Linux and browser acceptance fixtures. Do not use
 invented or circular references.
+
+### Current outgoing interface / Текущий исходящий интерфейс
+
+The read-only indicator below the WAN strategy shows the applied manual WAN or the live selection of the automatic WAN group (refreshes every five seconds while the TProxy tab is visible). It does not change the configured priority or guarantee Internet reachability.
+
+Строка под стратегией WAN показывает применённый ручной интерфейс или фактический выбор автоматической группы (обновление каждые пять секунд на открытой вкладке TProxy). Она не изменяет приоритет и не является проверкой доступности интернета.
