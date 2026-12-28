@@ -118,3 +118,10 @@ html[data-ui-theme="liquid"]:not([data-theme="dark"]):not([data-theme="ultra-dar
 html[data-theme="dark"] #tproxy-current-wan-value.is-selected,
 html[data-theme="ultra-dark"] #tproxy-current-wan-value.is-selected,
 body.dark #tproxy-current-wan-value.is-selected {color:var(--orange,#ff9f0a);}
+
+/* In balancer names, only the TProxy prefix is orange; no box or pill. */
+.mihomo-name .tproxy-group-prefix {color:var(--tag-orange-color,#9a4b00);}
+html[data-ui-theme="liquid"]:not([data-theme="dark"]):not([data-theme="ultra-dark"]) .mihomo-name .tproxy-group-prefix {color:#9a4b00;}
+html[data-theme="dark"] .mihomo-name .tproxy-group-prefix,
+html[data-theme="ultra-dark"] .mihomo-name .tproxy-group-prefix,
+body.dark .mihomo-name .tproxy-group-prefix {color:var(--orange,#ff9f0a);}

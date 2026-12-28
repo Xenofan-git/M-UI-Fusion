@@ -119,7 +119,7 @@ assert.equal(node('Russia','RU Moscow #5'),'RU Moscow #5');
 const css=fs.readFileSync('web/mihomo-settings.css','utf8');
 const html=fs.readFileSync('web/index.html','utf8');
 assert.ok(css.includes('.mihomo-current-country-flag'));
-assert.ok(html.includes('mihomo-settings.js?v=143'));
+assert.ok(html.includes('mihomo-settings.js?v=144'));
 assert.ok(html.includes('mihomo-settings.css?v=146'));
 for(const code of ['lv','ru','fi','de']){
   const svg=fs.readFileSync('web/flags/'+code+'.svg','utf8');
@@ -134,7 +134,7 @@ console.log('PASS: country SVGs for active outbound Latvia/Russia, labels withou
 // not from localized names or recursive membership. Routing identities stay raw.
 const tproxyStart=source.indexOf('  function tproxyGroupDisplayName(');
 const tproxyEnd=source.indexOf('  function renderOutbounds(',tproxyStart);
-const tpCtx={};vm.createContext(tpCtx);
+const tpCtx={esc:s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")};vm.createContext(tpCtx);
 vm.runInContext(source.slice(tproxyStart,tproxyEnd),tpCtx);
 const tproxy={wanOptions:[
  {mode:'manual',outbound:'Только eth0',ruleTargets:{DIRECT:'DIRECT',RUSSIA:'RUSSIA'}},
@@ -148,6 +148,10 @@ for(const name of ['Только eth0','Автоматически (eth0 осн�
 for(const name of ['LaLune+Foreign','RUSSIA','FOREIGN','Unrelated eth0'])assert.equal(tpCtx.tproxyGroupDisplayName({kind:'group',name},tproxy),name);
 assert.equal(tpCtx.tproxyGroupDisplayName({kind:'proxy',name:'Только eth1'},tproxy),'Только eth1');
 assert.equal(tpCtx.tproxyGroupDisplayName({kind:'group',name:'normal'},undefined),'normal');
-assert.ok(source.includes('class="mihomo-name">${esc(tproxyGroupDisplayName(item,app.state?.state?.tproxy))}'));
+assert.ok(source.includes('class="mihomo-name">${tproxyGroupDisplayMarkup(item,app.state?.state?.tproxy)}'));
+assert.equal(tpCtx.tproxyGroupDisplayMarkup({kind:'group',name:'Только eth0'},tproxy),'<span class="tproxy-group-prefix">TProxy</span>: Только eth0');
+assert.equal(tpCtx.tproxyGroupDisplayMarkup({kind:'group',name:'LaLune+Foreign'},tproxy),'LaLune+Foreign');
+assert.equal(tpCtx.tproxyGroupDisplayMarkup({kind:'group',name:'TProxy: <img>'},tproxy),'<span class="tproxy-group-prefix">TProxy</span>: &lt;img&gt;');
+
 assert.ok(source.includes('data-active-group="${esc(item.name)}"'),'runtime keys remain unchanged');
 console.log('PASS: TProxy display-only group prefixes and immutable raw identities');

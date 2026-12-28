@@ -321,6 +321,12 @@
         .some(([rule,target])=>target===name&&target!==rule)));
     return managed?'TProxy: '+name:name;
   }
+  function tproxyGroupDisplayMarkup(item,tproxy){
+    const name=tproxyGroupDisplayName(item,tproxy);
+    return item?.kind==='group'&&name.startsWith('TProxy: ')
+      ?'<span class="tproxy-group-prefix">TProxy</span>'+esc(name.slice(6))
+      :esc(name);
+  }
   function renderOutbounds(){
     const manual=currentTab==='balancers',subscribed=currentTab==='subscriptions';
     const box=$(manual?'#mihomo-balancer-table':subscribed?'#mihomo-subscription-balancer-table':'#mihomo-outbound-table');
@@ -344,7 +350,7 @@
     const showTraffic=draft.basics.outboundUploadStatistics||draft.basics.outboundDownloadStatistics;
     const markup=`<div class="mihomo-table-wrap"><table class="mihomo-table"><thead><tr><th>#</th><th>${muiT('mh.colName')}</th><th>${muiT('mh.colKind')}</th><th>${muiT('mh.colStrategy')}</th><th>${muiT('mh.colMembers')}</th><th>Dialer Proxy</th>${showTraffic?`<th>${muiT('mh.colUpDown')}</th>`:''}<th>${manual||subscribed?'Текущий исходящий':muiT('mh.colTestResult')}</th><th>${muiT('mh.colTest')}</th><th>${muiT('mh.colActions')}</th></tr></thead><tbody>${rows.map((item,index)=>{
       const peers=visibleGroupPeers(item),custom=item.kind!=='builtin',position=peers.findIndex(entry=>entry.id===item.id),lastPosition=peers.length-1,kind=item.sourceSubscriptionId?'Подписка':item.vpngate?muiT('mh.vpngate'):isSubscriptionGroup(item)?'Из подписки':item.kind==='group'?muiT('mh.kindGroup'):item.kind==='proxy'?muiT('mh.kindProxy'):muiT('mh.kindBuiltin'),type=item.vpngate?'VPNGate':item.type;
-      return `<tr><td>${index+1}</td><td class="mihomo-name">${esc(tproxyGroupDisplayName(item,app.state?.state?.tproxy))}</td><td><span class="mihomo-pill ${item.kind==='group'?'group':''}">${esc(kind)}</span></td><td><span class="protocol-pill ${item.kind==='proxy'?'':'transport'}">${esc(item.kind==='group'?groupTypeLabel(type):type)}</span></td><td><div class="mihomo-member-summary" title="${esc(item.address||'')}">${esc(item.address||'—')}</div>${vpnGateStatusHTML(item)}</td><td>${esc(item.dialerProxy||'—')}</td>${showTraffic?`<td data-outbound-traffic="${esc(item.name)}"></td>`:''}<td>${item.kind==='group'
+      return `<tr><td>${index+1}</td><td class="mihomo-name">${tproxyGroupDisplayMarkup(item,app.state?.state?.tproxy)}</td><td><span class="mihomo-pill ${item.kind==='group'?'group':''}">${esc(kind)}</span></td><td><span class="protocol-pill ${item.kind==='proxy'?'':'transport'}">${esc(item.kind==='group'?groupTypeLabel(type):type)}</span></td><td><div class="mihomo-member-summary" title="${esc(item.address||'')}">${esc(item.address||'—')}</div>${vpnGateStatusHTML(item)}</td><td>${esc(item.dialerProxy||'—')}</td>${showTraffic?`<td data-outbound-traffic="${esc(item.name)}"></td>`:''}<td>${item.kind==='group'
         ?`<span class="mihomo-delay-result mihomo-current-group" data-active-group="${esc(item.name)}"></span><small class="mihomo-current-note" data-active-group-note="${esc(item.name)}" hidden></small>`
         :`<span class="mihomo-delay-result" data-outbound-delay="${esc(item.name)}"></span>`}</td><td><button type="button" class="mihomo-icon" data-test-outbound="${esc(item.name)}">${SF('thunderbolt')}</button></td><td><div class="mihomo-actions">${custom&&!item.sourceSubscriptionId?`<button class="mihomo-icon" data-outbound-up="${esc(item.id)}" title="${muiT('mh.moveUp')}" ${position===0?'disabled':''}>${SF('arrow-up')}</button><button class="mihomo-icon" data-outbound-down="${esc(item.id)}" title="${muiT('mh.moveDown')}" ${position===lastPosition?'disabled':''}>${SF('arrow-down')}</button><button class="mihomo-icon" data-outbound-edit="${esc(item.id)}" title="${muiT('action.edit')}">${SF('edit')}</button><button class="mihomo-icon danger" data-outbound-delete="${esc(item.id)}" title="${muiT('common.delete')}">${SF('delete')}</button>`:'—'}</div></td></tr>`;
     }).join('')}</tbody></table></div>`;
